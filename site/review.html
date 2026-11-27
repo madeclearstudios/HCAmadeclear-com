@@ -208,7 +208,7 @@ async function showList() {
     const a = el("a", "qrow");
     a.href = `/review.html?clip=${c.id}`;
     const f = Clips.film(c.film_id);
-    a.innerHTML = `<b>${esc(c.title)}</b><span>${esc(f ? shortTitle(f) : displayTitle(c.film_title))}, ${tc(v.in_s)} to ${tc(v.out_s)} · ${esc(v.format)} · version ${v.version} · from ${esc(who(v.maker))}, ${esc(when(v.rendered_at || v.created_at))}</span>${lozenge(v.status)}`;
+    a.innerHTML = `<b>${esc(c.title)}</b><span>${esc(f ? shortTitle(f) : displayTitle(c.film_title))}, ${tc(v.in_s)} to ${tc(v.out_s)} · ${esc(v.format)} · version ${v.version} · from ${esc(who(v.maker))}, ${esc(when(v.rendered_at || v.created_at))}${v.music ? ` · ♪ ${esc(v.music.title)}` : ""}</span>${lozenge(v.status)}`;
     return a;
   };
   $("queue").innerHTML = waiting.length ? "" : `<p class="empty">Nothing waiting. Links sent to you open the clip directly.</p>`;

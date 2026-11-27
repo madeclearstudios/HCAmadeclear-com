@@ -16,6 +16,7 @@ COPY pipeline/clip_render.py pipeline/clip_worker.py pipeline/
 COPY site/index.json site/
 COPY site/clipdata site/clipdata
 COPY site/assets/compliance.json site/assets/
+COPY site/music/tracks.json site/music/
 COPY brand/fonts brand/fonts
 COPY brand/logo-white.png brand/
 COPY cloud/server.py cloud/

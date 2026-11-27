@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Music usage · HCA Made Clear</title>
+<link rel="stylesheet" href="assets/light.css">
+<link rel="stylesheet" href="assets/hca.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="assets/clips.js"></script>
+<style>
+  /* Music usage log. Every clip version rendered with a track from the cleared
+     library, newest first, with its status. This is the record Made Clear can
+     share with Epidemic Sound: which track, which film, when, approved or not. */
+  [hidden] { display: none !important; }
+  .tool-name { font-family: var(--head); font-size: 15px; color: var(--ink-2); white-space: nowrap; }
+  .gate { min-height: calc(100vh - 80px); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  .gate-card { width: 100%; max-width: 440px; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+  .gate-card h1 { font-size: 30px; margin: 0; }
+  .gate-card p { margin: 0; }
+  .gate-msg:empty { display: none; }
+  .gate-note { margin: 0; font-size: 13.5px; color: var(--ink-3); }
+  .who-role { font-family: var(--head); color: var(--ink-2); font-size: 14px; margin-right: 12px; }
+  [data-clip-user] { display: flex; align-items: center; }
+  /* Status: yellow is open, black is done */
+  .lozenge { background: var(--yellow); color: var(--ink); }
+  .lozenge.good { background: var(--ink); color: #fff; }
+
+  main.fe { max-width: 1100px; margin: 0 auto; padding: 28px 32px 72px; }
+  .intro { display: flex; flex-direction: column; gap: 6px; margin-bottom: 24px; }
+  .intro h1 { font-size: clamp(30px, 4vw, 42px); margin: 0; line-height: 1.1; }
+  .intro p { margin: 0; color: var(--ink-2); max-width: 70ch; }
+  h2 { font-size: 22px; margin: 28px 0 10px; }
+  .list { display: flex; flex-direction: column; gap: 12px; }
+  .req { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; }
+  .req h3 { font-size: 21px; margin: 0; }
+  .req .meta { font-size: 14.5px; color: var(--ink-2); }
+  .req .ask { grid-column: 1 / -1; background: var(--bg); border-radius: var(--r-sm); padding: 10px 12px; box-shadow: inset 4px 0 0 var(--ink); }
+  .req .ask b { display: block; font-family: var(--head); font-size: 13.5px; }
+  .req .acts { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .req form { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+  .req form .input { flex: 1 1 280px; min-width: 0; }
+  .empty { color: var(--ink-2); }
+  @media (max-width: 640px) { main.fe { padding: 20px 16px 56px; } .req { grid-template-columns: 1fr; } .who-role, .tool-name { display: none; } }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow); font-size: 14.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-family: var(--head); font-size: 13px; color: var(--ink-2); background: var(--bg); }
+  td small { display: block; color: var(--ink-3); }
+  .totals { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0; }
+  .tot { background: var(--surface); border-radius: 0 0 12px 0; box-shadow: var(--shadow); padding: 10px 14px; font-size: 14px; }
+  .tot b { font-family: var(--head); display: block; }
+  .acts { display: flex; gap: 8px; margin: 14px 0; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="logo-pill" href="/marketing" title="Social clips">HCA&nbsp;<b>Made Clear</b></a>
+  <span class="tool-name">Music usage</span>
+  <div class="top-actions" data-clip-user></div>
+</header>
+<section class="gate" id="gate"></section>
+<main class="fe" id="app" hidden>
+  <div class="intro">
+    <span class="eyebrow">Licensing record</span>
+    <h1>Music usage</h1>
+    <p>The HCA team can only choose from tracks Made Clear Studios has already licensed from Epidemic Sound and used on HCA films. Every clip made with one of them is listed here: which track, from which part of the track, on which footage, by whom, and whether it was approved for use.</p>
+  </div>
+  <h2>The library</h2>
+  <div class="totals" id="totals"></div>
+  <div class="acts"><button class="btn btn-dark btn-sm" type="button" id="csv">Download as CSV</button></div>
+  <h2>Every use</h2>
+  <div id="log"><p class="empty">Loading…</p></div>
+</main>
+
+<script>
+const { sb, $, el, esc, tc, when, displayTitle, lozenge } = Clips;
+const who = p => p ? (p.name || p.email) : "someone";
+const mmss = x => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+let ROWS = [];
+
+async function load() {
+  const [lib, res] = await Promise.all([
+    fetch("./music/tracks.json", { cache: "no-store" }).then(r => r.json()).catch(() => ({ tracks: [] })),
+    sb.from("clip_versions").select("id, version, format, duration, status, music, rendered_at, created_at, clips(title, film_id, film_title), maker:profiles!clip_versions_created_by_fkey(name,email), reviews(decision, created_at)")
+      .not("music", "is", null).order("created_at", { ascending: false }),
+  ]);
+  if (res.error) { $("log").innerHTML = `<p class="empty">The log didn't load: ${esc(res.error.message)}</p>`; return; }
+  ROWS = res.data;
+  const count = id => ROWS.filter(r => r.music && r.music.track === id).length;
+  $("totals").innerHTML = lib.tracks.map(t => `<div class="tot"><b>${esc(t.title)}</b>${esc(t.artist)} · used on ${esc(t.usedIn.join(", "))}<br>${count(t.id)} clip${count(t.id) === 1 ? "" : "s"}</div>`).join("");
+  if (!ROWS.length) { $("log").innerHTML = `<p class="empty">No clips with music yet.</p>`; return; }
+  const t = el("table");
+  t.innerHTML = `<thead><tr><th>When</th><th>Clip</th><th>Footage</th><th>Track</th><th>Part used</th><th>Made by</th><th>Status</th></tr></thead><tbody></tbody>`;
+  ROWS.forEach(r => {
+    const f = Clips.film(r.clips?.film_id), m = r.music;
+    const approved = (r.reviews || []).find(x => x.decision === "approved");
+    const tr = el("tr");
+    tr.innerHTML = `<td>${esc(when(r.rendered_at || r.created_at))}</td>
+      <td>${esc(r.clips?.title || "")}<small>version ${r.version} · ${esc(r.format)}</small></td>
+      <td>${esc(displayTitle(f ? f.title : r.clips?.film_title || ""))}</td>
+      <td>${esc(m.title)}<small>${esc(m.artist)}</small></td>
+      <td>${mmss(m.start || 0)} to ${mmss((m.start || 0) + (+r.duration || 0))}<small>${r.duration ? `${(+r.duration).toFixed(0)} s` : "rendering"}</small></td>
+      <td>${esc(who(r.maker))}</td>
+      <td>${lozenge(r.status)}${approved ? `<small>approved ${esc(when(approved.created_at))}</small>` : ""}</td>`;
+    t.querySelector("tbody").appendChild(tr);
+  });
+  $("log").innerHTML = ""; $("log").appendChild(t);
+}
+
+$("csv").onclick = () => {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["date", "clip", "version", "format", "footage", "track", "artist", "start_s", "duration_s", "made_by", "status"].join(",")]
+    .concat(ROWS.map(r => [r.rendered_at || r.created_at, r.clips?.title, r.version, r.format, r.clips?.film_title, r.music.title, r.music.artist,
+      r.music.start || 0, r.duration, who(r.maker), r.status].map(q).join(",")));
+  const a = el("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+  a.download = `hca-music-usage-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove();
+};
+
+Clips.gate({
+  roles: ["admin", "marketer", "medaffairs"], title: "Music usage",
+  intro: "The record of every clip made with music from the cleared library.",
+}).then(async () => {
+  $("app").hidden = false;
+  await Clips.loadLibrary();
+  load();
+}).catch(err => { $("gate").hidden = false; $("gate").textContent = `Something went wrong: ${err.message}`; });
+</script>
+</body>
+</html>

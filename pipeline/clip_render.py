@@ -46,6 +46,12 @@ MASTER_DIRS = [Path(p) for p in os.environ.get("CLIP_MASTERS", "").split(":") if
 ]
 FONTS = ROOT / "brand" / "fonts"
 LOGO_PNG = ROOT / "brand" / "hca-logo-white.png"  # reversed HCA UK lockup from HCA's Studio; no logo is drawn until it's there
+# The cleared HCA music library (pipeline/32-build-music.py writes site/music/tracks.json).
+MUSIC_DIRS = [Path(p) for p in os.environ.get("CLIP_MUSIC", "").split(":") if p] + [
+    Path("/Users/mikeclear/Made Clear Studios Dropbox/MCS PROJECTS 2026/HCA HEALTHCARE/WHY HCA 2026/MUSIC"),
+    Path.home() / "mnt" / "MUSIC",
+]
+MUSIC_SOURCE_GAIN = {"keep": 1.0, "duck": 0.25, "mute": 0.0}   # what happens to the sound recorded with the footage
 COMPLIANCE = json.loads((ROOT / "site" / "assets" / "compliance.json").read_text())
 
 # HCA Healthcare UK brand (Brand Guidelines 2024): Navy leads, white base,
@@ -133,6 +139,24 @@ def find_master(film):
     if len(unset) < len(R2):   # R2 half set up: say which settings are missing (names only)
         sys.exit(f"✗ master not found: {filename}. R2 isn't fully set up; missing {', '.join(unset)}")
     sys.exit(f"✗ master not found: {filename}\n  looked in: " + "\n             ".join(map(str, MASTER_DIRS)))
+
+
+def find_music(music):
+    """The track's file from the library: local if this machine has the Dropbox
+    MUSIC folder, else a signed R2 link (key music/<filename>). Only tracks
+    listed in site/music/tracks.json can be used."""
+    lib = json.loads((ROOT / "site" / "music" / "tracks.json").read_text())
+    track = next((t for t in lib["tracks"] if t["id"] == music.get("track")), None)
+    if not track:
+        sys.exit(f"✗ music track not in the cleared library: {music.get('track')}")
+    for d in MUSIC_DIRS:
+        p = d / track["file"]
+        if p.exists():
+            return track, p
+    if all(R2.values()):
+        key = "music/" + Path(track["file"]).name
+        return track, r2_client().generate_presigned_url("get_object", Params={"Bucket": R2["R2_BUCKET"], "Key": key}, ExpiresIn=3600)
+    sys.exit(f"✗ music file not found: {track['file']}")
 
 
 def check_compliance(film_id, cuts, text):
@@ -496,13 +520,32 @@ def render(a):
             chain.append(f"[{asrc}]asetpts=PTS-STARTPTS,afade=t=in:st=0:d={fade:.3f},afade=t=out:st={c['len'] - fade:.3f}:d={fade:.3f}[ca{k}]")
         chain.append("".join(f"[cv{k}][ca{k}]" for k in range(K)) + f"concat=n={K}:v=1:a=1[vjoin][ajoin]")
         bgi, ovi = (K, K + 1) if has_audio else (2 * K, 2 * K + 1)
+        music = getattr(a, "music", None) or None
+        if music and music.get("track"):
+            mtrack, mfile = find_music(music)
+            music = {**music, "title": mtrack["title"], "artist": mtrack["artist"], "file": mtrack["file"]}
+            mstart = max(0.0, min(float(music.get("start") or 0), max(0.0, mtrack["duration"] - total)))
+            music["start"] = round(mstart, 2)
         chain.append(f"[{bgi}:v][vjoin]overlay={px}:{py}:eof_action=pass[pic]")   # the end card plays over the background
         chain.append(f"[pic][{ovi}:v]overlay=0:0:format=auto,format=yuv420p[v]")
-        chain.append(f"[ajoin]afade=t=in:st=0:d=0.12,afade=t=out:st={max(0, dur - 0.35):.2f}:d=0.35,"
-                     f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur={total:.3f}[a]")
+        tail = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo"
+        music_in = []
+        if music and music.get("track"):
+            gain = MUSIC_SOURCE_GAIN.get(music.get("source") or "duck", 0.25)
+            level = max(-30.0, min(0.0, float(music.get("level") or -6)))
+            mi = ovi + 1
+            music_in = ["-ss", f"{music['start']:.2f}", "-t", f"{total:.3f}", "-i", str(mfile)]
+            chain.append(f"[ajoin]afade=t=in:st=0:d=0.12,afade=t=out:st={max(0, dur - 0.35):.2f}:d=0.35,volume={gain},"
+                         f"aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur={total:.3f}[src]")
+            chain.append(f"[{mi}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,"
+                         f"afade=t=in:st=0:d=0.6,afade=t=out:st={max(0, total - 2.0):.2f}:d=2.0,volume={level}dB[mus]")
+            chain.append(f"[src][mus]amix=inputs=2:normalize=0:duration=longest,{tail},apad=whole_dur={total:.3f}[a]")
+        else:
+            chain.append(f"[ajoin]afade=t=in:st=0:d=0.12,afade=t=out:st={max(0, dur - 0.35):.2f}:d=0.35,"
+                         f"{tail},apad=whole_dur={total:.3f}[a]")
         cmd = ["ffmpeg", "-v", "error", *([] if getattr(a, "quiet", False) else ["-stats"]), "-y", *inputs,
                "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", str(bg),
-               "-f", "concat", "-safe", "0", "-i", str(concat),
+               "-f", "concat", "-safe", "0", "-i", str(concat), *music_in,
                "-filter_complex", ";".join(chain), "-map", "[v]", "-map", "[a]",
                "-r", str(FPS), "-t", f"{total:.3f}",
                "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p",
@@ -523,6 +566,7 @@ def render(a):
         "format": a.format, "size": [W, H], "chapter": chapter.get("title"),
         "framing": framing if crop_w < SRC_W else None,
         "straps": straps, "endCard": {"head": head, "sub": sub},
+        "music": music if music and music.get("track") else None,
         "speaker": straps[0]["name"] if straps else None, "role": straps[0].get("inst") if straps else None,
         "words": text, "captions": [{"text": " ".join(w["w"] for w in c), "start": round(c[0]["s"], 2),
                                      "end": round(c[-1]["e"], 2)} for c in cards],

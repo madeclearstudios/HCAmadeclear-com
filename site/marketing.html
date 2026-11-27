@@ -183,6 +183,17 @@
     .step { border-right: 0; border-bottom: 1px solid var(--line); }
     .who-role { display: none; }
   }
+  /* Music */
+  .music { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow: auto; }
+  .trk { display: grid; grid-template-columns: 22px 34px 1fr; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg); cursor: pointer; }
+  .trk input { margin: 0; }
+  .trk .play { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #17253F; color: #fff; cursor: pointer; font-size: 12px; }
+  .trk .play.on { background: #83C8C4; color: #17253F; }
+  .trk b { display: block; font-family: var(--head); font-size: 14.5px; }
+  .trk small { color: var(--ink-3); font-size: 12.5px; }
+  .trk.sel { background: #BDDDEE; }
+  .music-opts { display: grid; gap: 10px; }
+  .music-opts input[type=range] { width: 100%; accent-color: #05477F; }
   /* Selects shots */
   .hit-thumb { float: left; width: 112px; aspect-ratio: 16 / 9; object-fit: cover; margin: 2px 12px 4px 0; border-radius: 0 0 8px 0; }
   .shot { display: grid; grid-template-columns: 128px 1fr; gap: 12px; align-items: start; }
@@ -253,12 +264,29 @@
             <label class="fmt"><input type="radio" name="fmt" value="16:9"><span class="shape s169"></span>16:9<small>LinkedIn, X</small></label>
           </fieldset>
 
-          <h3>Name straps</h3>
-          <p class="hint" style="margin:0">One per speaker, shown from the second they start. Times are in seconds into the clip.</p>
+          <!-- Name straps: not needed for HCA Selects (no medical contributors). Kept, hidden, so the code paths still work. -->
+          <div hidden>
           <div class="straps" id="straps"></div>
           <div class="strapline" id="strapline" aria-hidden="true"></div>
-          <button class="btn btn-light btn-sm" type="button" id="addStrap" style="align-self:flex-start">Add a strap</button>
+          <button class="btn btn-light btn-sm" type="button" id="addStrap">Add a strap</button>
           <datalist id="speakerList"></datalist>
+          </div>
+
+          <h3>Music</h3>
+          <p class="hint" style="margin:0">Only tracks Made Clear has already used on HCA films. Every use is logged.</p>
+          <div class="music" id="music"></div>
+          <div class="music-opts" id="musicOpts" hidden>
+            <div class="field"><label for="mStart">Start the track at <span class="opt" id="mStartTc">0:00</span></label>
+              <input type="range" id="mStart" min="0" max="120" step="1" value="0"></div>
+            <div class="field"><label for="mLevel">Music level <span class="opt" id="mLevelN">-6 dB</span></label>
+              <input type="range" id="mLevel" min="-24" max="0" step="1" value="-6"></div>
+            <div class="field"><label for="mSource">Sound from the footage</label>
+              <select class="input" id="mSource">
+                <option value="duck">Keep it quietly under the music</option>
+                <option value="mute">Mute it</option>
+                <option value="keep">Keep it at full level</option>
+              </select></div>
+          </div>
 
           <h3>End card</h3>
           <div class="field"><label for="endHead">Headline <span class="count" id="endHeadN"></span></label><input class="input" id="endHead" maxlength="40"></div>
@@ -623,6 +651,7 @@ async function submit(e) {
       format: document.querySelector("input[name=fmt]:checked").value,
       straps, speaker: straps[0] ? straps[0].name : null, role_line: straps[0] ? straps[0].inst || null : null,
       end_head: $("endHead").value.trim() || END_HEAD, end_sub: $("endSub").value.trim(),
+      music: musicChoice(),
       note: state.editing ? note : null,
     });
     if (error) throw error;
@@ -638,12 +667,67 @@ async function submit(e) {
   }
 }
 
+/* ---------------- music ---------------- */
+let MUSIC = [];
+const player = new Audio();
+const mmss = x => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+async function loadMusic() {
+  try { MUSIC = (await (await fetch("./music/tracks.json", { cache: "no-store" })).json()).tracks || []; }
+  catch (e) { MUSIC = []; }
+  drawMusic();
+}
+function drawMusic(selected = musicChoice()?.track || "") {
+  const box = $("music"); box.innerHTML = "";
+  const row = (id, title, sub) => {
+    const l = el("label", "trk" + (id === selected ? " sel" : ""));
+    l.innerHTML = `<input type="radio" name="trk" value="${esc(id)}" ${id === selected ? "checked" : ""}>`
+      + (id ? `<button class="play" type="button" aria-label="Listen to ${esc(title)}">▶</button>` : `<span></span>`)
+      + `<span><b>${esc(title)}</b><small>${esc(sub)}</small></span>`;
+    l.querySelector("input").onchange = () => { drawMusic(id); musicOpts(); };
+    const pb = l.querySelector(".play");
+    if (pb) pb.onclick = e => { e.preventDefault(); listen(id, pb); };
+    box.appendChild(l);
+  };
+  row("", "No music", "The sound recorded with the footage, as shot");
+  MUSIC.forEach(t => row(t.id, `${t.title} · ${t.artist}`, `Used on ${t.usedIn.join(", ")} · ${mmss(t.duration)}`));
+  musicOpts();
+}
+function listen(id, btn) {
+  const t = MUSIC.find(x => x.id === id); if (!t) return;
+  document.querySelectorAll(".trk .play").forEach(b => { b.classList.remove("on"); b.textContent = "▶"; });
+  if (player.dataset.id === id && !player.paused) { player.pause(); return; }
+  player.src = "./" + t.preview; player.dataset.id = id;
+  player.currentTime = +$("mStart").value || 0; player.play();
+  btn.classList.add("on"); btn.textContent = "❚❚";
+}
+player.onended = () => document.querySelectorAll(".trk .play").forEach(b => { b.classList.remove("on"); b.textContent = "▶"; });
+function musicOpts() {
+  const id = document.querySelector("input[name=trk]:checked")?.value || "";
+  const t = MUSIC.find(x => x.id === id);
+  $("musicOpts").hidden = !t;
+  if (t) { $("mStart").max = Math.max(0, Math.floor(t.duration - 10)); if (+$("mStart").value > +$("mStart").max) $("mStart").value = 0; }
+  $("mStartTc").textContent = mmss(+$("mStart").value); $("mLevelN").textContent = `${$("mLevel").value} dB`;
+}
+$("mStart").oninput = () => { musicOpts(); if (!player.paused) player.currentTime = +$("mStart").value; };
+$("mLevel").oninput = musicOpts;
+function musicChoice() {
+  const id = document.querySelector("input[name=trk]:checked")?.value || "";
+  const t = MUSIC.find(x => x.id === id);
+  if (!t) return null;
+  return { track: t.id, title: t.title, artist: t.artist, start: +$("mStart").value, level: +$("mLevel").value, source: $("mSource").value };
+}
+function setMusic(m) {
+  $("mStart").value = m?.start || 0; $("mLevel").value = m?.level ?? -6; $("mSource").value = m?.source || "duck";
+  drawMusic(m?.track || "");
+}
+loadMusic();
+
 function resetForm() {
   state.editing = null; $("editing").hidden = true; $("fNote").hidden = true; $("vnote").value = "";
   $("title").value = ""; $("title").dataset.auto = "1"; $("title").disabled = false;
   state.strapsTouched = false; state.straps = [];
   delete $("endHead").dataset.touched; delete $("endSub").dataset.touched; endDefaults(state.film);
-  clearSelection(); drawStraps();
+  clearSelection(); drawStraps(); setMusic(null); player.pause();
 }
 
 /** Start a new version of an existing clip, loaded with the last version's choices. */
@@ -678,6 +762,7 @@ async function newVersion(clip, last) {
   state.strapsTouched = true;
   $("endHead").value = last.end_head || END_HEAD; $("endHead").dataset.touched = "1";
   $("endSub").value = last.end_sub != null ? last.end_sub : endSubFor(f); $("endSub").dataset.touched = "1";
+  setMusic(last.music);
   endCount(); refresh();
   window.scrollTo({ top: 0 });
 }
@@ -828,7 +913,7 @@ function clipCard(clip, v, worker) {
   const lastReview = (v.reviews || []).slice().sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0];
   card.innerHTML = `
     <div><h3>${esc(clip.title)}</h3>
-      <div class="meta">${esc(f ? shortTitle(f) : displayTitle(clip.film_title))}, ${spanText(v)} · ${esc(v.format)} · version ${v.version} · by ${esc(who(clip.owner))}, ${esc(when(v.created_at))}</div></div>
+      <div class="meta">${esc(f ? shortTitle(f) : displayTitle(clip.film_title))}, ${spanText(v)} · ${esc(v.format)} · version ${v.version} · by ${esc(who(clip.owner))}, ${esc(when(v.created_at))}${v.music ? ` · ♪ ${esc(v.music.title)}, ${esc(v.music.artist)}` : ""}</div></div>
     <div class="st">${lozenge(v.status)}</div>
     <div class="body"></div>`;
   const body = card.querySelector(".body");
@@ -932,6 +1017,7 @@ Clips.gate({
   state.me = profile;
   $("app").hidden = false; $("tabs").hidden = false;
   if (profile.role === "admin") $("tabs").insertAdjacentHTML("beforeend", `<a href="/fine-edits">Fine edits</a>`);
+  $("tabs").insertAdjacentHTML("beforeend", `<a href="/music-usage.html">Music usage</a>`);
   await Clips.loadLibrary();
   fillFilms(); endDefaults(null); loadSpeakers();
   const p = new URLSearchParams(location.search);

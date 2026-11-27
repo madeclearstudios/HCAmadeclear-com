@@ -47,3 +47,13 @@
   from = "/clips"
   to = "/marketing.html"
   status = 200
+
+[[redirects]]
+  from = "/fine-edits"
+  to = "/fine-edits.html"
+  status = 200
+
+[[headers]]
+  for = "/music/*"
+  [headers.values]
+    Cache-Control = "private, max-age=3600"

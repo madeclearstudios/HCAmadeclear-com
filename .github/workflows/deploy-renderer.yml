@@ -23,6 +23,7 @@ on:
       - "brand/**"
       - "site/index.json"
       - "site/assets/compliance.json"
+      - "site/music/tracks.json"
       - ".github/workflows/deploy-renderer.yml"
   workflow_dispatch:
 

@@ -150,6 +150,7 @@ def run_job(sb, job, current):
                                straps=job.get("straps"),   # None on older versions: falls back to speaker/role
                                speaker=job.get("speaker"), role=job.get("role_line"),
                                end_head=job.get("end_head"), end_sub=job.get("end_sub"),
+                               music=job.get("music"),
                                name=f"v{job['version']}-{job['format'].replace(':', 'x')}", out=td, quiet=True)
         try:
             record = clip_render.render(args)

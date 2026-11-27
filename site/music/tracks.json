@@ -1,0 +1,185 @@
+{
+ "note": "Cleared for HCA: only Epidemic Sound tracks Made Clear has used on HCA films.",
+ "tracks": [
+  {
+   "id": "sen-trevor-kowalski",
+   "title": "Sen",
+   "artist": "Trevor Kowalski",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "Brainlabs"
+   ],
+   "file": "14 Brainlabs/ES_Sen - Trevor Kowalski.wav",
+   "duration": 178.06,
+   "preview": "music/sen-trevor-kowalski.m4a"
+  },
+  {
+   "id": "a-walk-in-the-clouds-howard-harper-barnes",
+   "title": "A Walk in the Clouds",
+   "artist": "Howard Harper-Barnes",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "Harley Street"
+   ],
+   "file": "04 Harley Street/ES_A Walk in the Clouds - Howard Harper-Barnes.wav",
+   "duration": 144.0,
+   "preview": "music/a-walk-in-the-clouds-howard-harper-barnes.m4a"
+  },
+  {
+   "id": "fable-jakob-ahlbom",
+   "title": "Fable",
+   "artist": "Jakob Ahlbom",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "LOC"
+   ],
+   "file": "15 LOC/ES_Fable - Jakob Ahlbom/ES_Fable - Jakob Ahlbom.mp3",
+   "duration": 169.15,
+   "preview": "music/fable-jakob-ahlbom.m4a"
+  },
+  {
+   "id": "overcome-jakob-ahlbom",
+   "title": "Overcome",
+   "artist": "Jakob Ahlbom",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "London Bridge & Canary Wharf"
+   ],
+   "file": "10 London Bridge & Canary Wharf/ES_Overcome - Jakob Ahlbom.wav",
+   "duration": 178.94,
+   "preview": "music/overcome-jakob-ahlbom.m4a"
+  },
+  {
+   "id": "embryo-jakob-ahlbom",
+   "title": "Embryo",
+   "artist": "Jakob Ahlbom",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "Pillar 1 - Expert Teams"
+   ],
+   "file": "11 Pillar 1 - Expert Teams/ES_Embryo - Jakob Ahlbom.mp3",
+   "duration": 252.34,
+   "preview": "music/embryo-jakob-ahlbom.m4a"
+  },
+  {
+   "id": "a-trace-of-light-jakob-ahlbom",
+   "title": "A Trace of Light",
+   "artist": "Jakob Ahlbom",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "Pillar 2 - Research & Innovation"
+   ],
+   "file": "12 Pillar 2 - Research & Innovation/ES_A Trace of Light - Jakob Ahlbom.wav",
+   "duration": 188.04,
+   "preview": "music/a-trace-of-light-jakob-ahlbom.m4a"
+  },
+  {
+   "id": "somewhere-jakob-ahlbom",
+   "title": "Somewhere",
+   "artist": "Jakob Ahlbom",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "Pillar 3 - Personalised Care"
+   ],
+   "file": "13 Pillar 3 - Personalised Care/ES_Somewhere - Jakob Ahlbom.mp3",
+   "duration": 223.39,
+   "preview": "music/somewhere-jakob-ahlbom.m4a"
+  },
+  {
+   "id": "momentum-of-life-rachel-sandy",
+   "title": "Momentum of Life",
+   "artist": "Rachel Sandy",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "The Christie"
+   ],
+   "file": "06 The Christie/ES_Momentum of Life - Rachel Sandy.wav",
+   "duration": 216.83,
+   "preview": "music/momentum-of-life-rachel-sandy.m4a"
+  },
+  {
+   "id": "horizons-hampus-naeselius",
+   "title": "Horizons",
+   "artist": "Hampus Naeselius",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "The Harborne"
+   ],
+   "file": "05 The Harborne/ES_Horizons - Hampus Naeselius.wav",
+   "duration": 205.68,
+   "preview": "music/horizons-hampus-naeselius.m4a"
+  },
+  {
+   "id": "above-the-barley-fields-helmut-schenker",
+   "title": "Above the Barley Fields",
+   "artist": "Helmut Schenker",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "The Lister"
+   ],
+   "file": "01 The Lister/ES_Above the Barley Fields - Helmut Schenker.wav",
+   "duration": 163.7,
+   "preview": "music/above-the-barley-fields-helmut-schenker.m4a"
+  },
+  {
+   "id": "luxe-johannes-bornlof",
+   "title": "Luxe",
+   "artist": "Johannes Bornlof",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "The Portland"
+   ],
+   "file": "02 The Portland/ES_Luxe - Johannes Bornlof.wav",
+   "duration": 177.48,
+   "preview": "music/luxe-johannes-bornlof.m4a"
+  },
+  {
+   "id": "the-light-from-within-howard-harper-barnes",
+   "title": "The Light from Within",
+   "artist": "Howard Harper-Barnes",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "The Princess Grace"
+   ],
+   "file": "03 The Princess Grace/ES_The Light from Within - Howard Harper-Barnes.wav",
+   "duration": 150.77,
+   "preview": "music/the-light-from-within-howard-harper-barnes.m4a"
+  },
+  {
+   "id": "ethos-jakob-ahlbom",
+   "title": "Ethos",
+   "artist": "Jakob Ahlbom",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "The Wellington"
+   ],
+   "file": "09 The Wellington/ES_Ethos - Jakob Ahlbom.mp3",
+   "duration": 203.33,
+   "preview": "music/ethos-jakob-ahlbom.m4a"
+  },
+  {
+   "id": "when-we-try-airae",
+   "title": "When We Try",
+   "artist": "Airae",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "The Wilmslow"
+   ],
+   "file": "07 The Wilmslow/ES_When We Try - Airae.wav",
+   "duration": 185.14,
+   "preview": "music/when-we-try-airae.m4a"
+  },
+  {
+   "id": "come-spring-megan-wofford",
+   "title": "Come Spring",
+   "artist": "Megan Wofford",
+   "source": "Epidemic Sound",
+   "usedIn": [
+    "University College Hospital"
+   ],
+   "file": "08 University College Hospital/ES_Come Spring - Megan Wofford.wav",
+   "duration": 183.97,
+   "preview": "music/come-spring-megan-wofford.m4a"
+  }
+ ]
+}
