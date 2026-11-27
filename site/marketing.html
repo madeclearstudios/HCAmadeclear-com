@@ -235,7 +235,7 @@
           <span class="eyebrow">Your clip</span>
           <div class="editing" id="editing" hidden></div>
           <div class="sel-sum" id="selSum">Nothing ticked yet. Open a film and tick the shots to keep.</div>
-          <div class="meter" id="meter" hidden><span id="len">0 s</span><span class="bar"><span class="target" id="target"></span><i id="lenBar"></i></span><span>target 35–45 s</span></div>
+          <div class="meter" id="meter" hidden><span id="len">0 s</span><span class="bar"><span class="target" id="target"></span><i id="lenBar"></i></span><span>target 6–15 s</span></div>
           <div class="warn" id="warn" aria-live="polite"></div>
           <div class="cuts" id="cuts"></div>
           <div class="frame" id="frame">The preview plays here.</div>
@@ -289,7 +289,8 @@
 const { sb, $, el, esc, tc, when, cleanTitle, displayTitle, lozenge } = Clips;
 const MAX_LEN = 90;                 // longer than this can't be queued
 const PAD = 0.45;                   // the renderer adds 0.15 s before and 0.30 s after each kept stretch
-const END_HEAD = "Watch the full film";
+const END_HEAD = "hcahealthcare.co.uk";
+const endSubFor = f => (f.facility && f.facility !== "Several HCA sites" ? f.facility : "HCA Healthcare UK").slice(0, 70);   // HCA CTA rule: never "www."
 const state = { film: null, sent: [], from: 0, to: 0, kept: new Set(), trims: {}, lastClick: null,
                 editing: null, me: null, straps: [], strapsTouched: false, speakers: new Map() };
 const shortTitle = f => displayTitle(f.title);
@@ -473,16 +474,16 @@ function summarise() {
   $("selSum").innerHTML = `<b>${esc(shortTitle(state.film))} · ${cuts.length} ${cuts.length === 1 ? "stretch" : "stretches"} kept${cuts.length > 1 ? `, joined at ${cuts.length - 1} ${cuts.length === 2 ? "cut" : "cuts"}` : ""}</b>`;
   $("len").textContent = `${Math.round(len)} s`;
   $("lenBar").style.width = `${Math.min(100, len / 60 * 100)}%`;
-  $("target").style.left = `${35 / 60 * 100}%`; $("target").style.width = `${10 / 60 * 100}%`;
+  $("target").style.left = `${6 / 60 * 100}%`; $("target").style.width = `${9 / 60 * 100}%`;
   cuts.forEach((c, n) => {
     const d = el("div", "cut");
     d.innerHTML = `<div class="cut-head"><b>Stretch ${n + 1}</b><span class="tc">${tc(c.in)}–${tc(c.out)} · ${(c.out - c.in + PAD).toFixed(1)} s</span></div>
-      <div class="cut-words">${c.all.map((w, k) => k < c.trimIn || k >= c.all.length - c.trimOut ? `<s>${esc(w[0])}</s>` : esc(w[0])).join(" ")}</div>
+      ${c.all.every(w => w.length > 3) ? `<div class="cut-words">${c.all.length} shot${c.all.length === 1 ? "" : "s"}: ${esc(state.sent[c.first].text.split(/\s+/).slice(0, 12).join(" "))}…</div>` : `<div class="cut-words">${c.all.map((w, k) => k < c.trimIn || k >= c.all.length - c.trimOut ? `<s>${esc(w[0])}</s>` : esc(w[0])).join(" ")}</div>
       <div class="trims"><span>Start</span>
         <button class="btn btn-light" type="button" data-t="trimIn" data-d="-1" ${c.trimIn ? "" : "disabled"}>One word earlier</button>
         <button class="btn btn-light" type="button" data-t="trimIn" data-d="1">One word later</button><span class="sep"></span><span>End</span>
         <button class="btn btn-light" type="button" data-t="trimOut" data-d="1">One word earlier</button>
-        <button class="btn btn-light" type="button" data-t="trimOut" data-d="-1" ${c.trimOut ? "" : "disabled"}>One word later</button></div>`;
+        <button class="btn btn-light" type="button" data-t="trimOut" data-d="-1" ${c.trimOut ? "" : "disabled"}>One word later</button></div>`}`;
     d.querySelectorAll("[data-t]").forEach(b => b.onclick = () => trim(c.key, b.dataset.t, +b.dataset.d));
     box.appendChild(d);
   });
@@ -554,7 +555,7 @@ function endCount() {
 }
 function endDefaults(f) {
   if (!$("endHead").dataset.touched) $("endHead").value = END_HEAD;
-  if (!$("endSub").dataset.touched) $("endSub").value = f ? shortTitle(f).slice(0, 70) : "";
+  if (!$("endSub").dataset.touched) $("endSub").value = f ? endSubFor(f) : "";
   endCount();
 }
 $("endHead").oninput = () => { $("endHead").dataset.touched = "1"; endCount(); };
@@ -676,7 +677,7 @@ async function newVersion(clip, last) {
     : last.speaker ? [{ name: last.speaker, inst: last.role_line || "", at: 0.3, dur: 4.7 }] : [];
   state.strapsTouched = true;
   $("endHead").value = last.end_head || END_HEAD; $("endHead").dataset.touched = "1";
-  $("endSub").value = last.end_sub != null ? last.end_sub : shortTitle(f).slice(0, 70); $("endSub").dataset.touched = "1";
+  $("endSub").value = last.end_sub != null ? last.end_sub : endSubFor(f); $("endSub").dataset.touched = "1";
   endCount(); refresh();
   window.scrollTo({ top: 0 });
 }
