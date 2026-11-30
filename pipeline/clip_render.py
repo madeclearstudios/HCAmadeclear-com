@@ -533,8 +533,13 @@ def render(a):
         if music and music.get("track"):
             mtrack, mfile = find_music(music)
             music = {**music, "title": mtrack["title"], "artist": mtrack["artist"], "file": mtrack["file"]}
-            mstart = max(0.0, min(float(music.get("start") or 0), max(0.0, mtrack["duration"] - total)))
+            # How long the music runs under the clip, from its first frame. The studio can stop it
+            # early (a right-hand handle on the waveform); by default it runs to the very end.
+            mlen = float(music.get("length") or total)
+            mlen = max(2.0, min(total, mlen, mtrack["duration"]))
+            mstart = max(0.0, min(float(music.get("start") or 0), max(0.0, mtrack["duration"] - mlen)))
             music["start"] = round(mstart, 2)
+            music["length"] = round(mlen, 2)
         chain.append(f"[{bgi}:v][vjoin]overlay={px}:{py}:eof_action=pass[pic]")   # the end card plays over the background
         chain.append(f"[pic][{ovi}:v]overlay=0:0:format=auto,format=yuv420p[v]")
         tail = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo"
@@ -543,11 +548,21 @@ def render(a):
             gain = MUSIC_SOURCE_GAIN.get(music.get("source") or "duck", 0.25)
             level = max(-30.0, min(0.0, float(music.get("level") or -6)))
             mi = ovi + 1
-            music_in = ["-ss", f"{music['start']:.2f}", "-t", f"{total:.3f}", "-i", str(mfile)]
-            chain.append(f"[ajoin]afade=t=in:st=0:d=0.12,afade=t=out:st={max(0, dur - 0.35):.2f}:d=0.35,volume={gain},"
+            mlen = music["length"]
+            mfade = min(2.0, mlen / 3)
+            music_in = ["-ss", f"{music['start']:.2f}", "-t", f"{mlen:.3f}", "-i", str(mfile)]
+            # The footage sound sits at the chosen level while the music plays; if the music
+            # stops early and the footage was only ducked, it comes back up as the music fades.
+            if mlen < total - 0.05 and (music.get("source") or "duck") == "duck":
+                up0, up1 = max(0.0, mlen - mfade), mlen
+                vol = f"volume='if(lt(t,{up0:.3f}),{gain},if(lt(t,{up1:.3f}),{gain}+(1-{gain})*(t-{up0:.3f})/{max(0.01, up1 - up0):.3f},1))':eval=frame"
+            else:
+                vol = f"volume={gain}"
+            chain.append(f"[ajoin]afade=t=in:st=0:d=0.12,afade=t=out:st={max(0, dur - 0.35):.2f}:d=0.35,{vol},"
                          f"aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur={total:.3f}[src]")
             chain.append(f"[{mi}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,"
-                         f"afade=t=in:st=0:d=0.6,afade=t=out:st={max(0, total - 2.0):.2f}:d=2.0,volume={level}dB[mus]")
+                         f"afade=t=in:st=0:d=0.6,afade=t=out:st={max(0, mlen - mfade):.2f}:d={mfade:.2f},volume={level}dB,"
+                         f"apad=whole_dur={total:.3f}[mus]")
             chain.append(f"[src][mus]amix=inputs=2:normalize=0:duration=longest,{tail},apad=whole_dur={total:.3f}[a]")
         else:
             chain.append(f"[ajoin]afade=t=in:st=0:d=0.12,afade=t=out:st={max(0, dur - 0.35):.2f}:d=0.35,"

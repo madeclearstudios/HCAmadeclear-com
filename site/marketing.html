@@ -218,6 +218,11 @@
   .wave .win:active { cursor: grabbing; }
   .wave .win::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #83C8C4; }
   .wave .win:focus-visible { outline: 3px solid var(--yellow); outline-offset: 1px; }
+  .wave .ghost { position: absolute; top: 0; bottom: 0; border: 2px dashed rgba(131, 200, 196, .55); border-left: 0; border-radius: 0 4px 4px 0; pointer-events: none; }
+  .wave .wh { position: absolute; top: 0; bottom: 0; right: -7px; width: 14px; border: 0; padding: 0; background: transparent; cursor: ew-resize; }
+  .wave .wh::after { content: ""; position: absolute; left: 4px; top: 18px; bottom: 18px; width: 6px; border-radius: 3px; background: #83C8C4; }
+  .wave .wh:focus-visible { outline: 3px solid var(--yellow); }
+  .wave .wbtns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .wave .ph { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; display: none; }
   .wave .wmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 12px; color: #BDDDEE; font-family: var(--head); font-size: 13px; }
   .wave .wmsg:empty { display: none; }
@@ -317,14 +322,20 @@
           <div class="music" id="music"></div>
           <div class="music-opts" id="musicOpts" hidden>
             <div class="wave" id="wave">
-              <div class="lab"><span>Drag the box to where the music should start</span><span>Music <b id="wStartTc">0:00</b>–<b id="wEndTc">0:00</b></span></div>
+              <div class="lab"><span>Drag the box to where the music should start. Drag its right edge in to stop the music early.</span><span>Music <b id="wStartTc">0:00</b>–<b id="wEndTc">0:00</b></span></div>
               <div class="wbox" id="wbox">
                 <canvas id="wcan"></canvas>
-                <div class="win" id="win" tabindex="0" role="slider" aria-label="Where the music starts" aria-valuemin="0"></div>
+                <div class="ghost" id="wghost"></div>
+                <div class="win" id="win" tabindex="0" role="slider" aria-label="Where the music starts" aria-valuemin="0"><button class="wh" id="wh" type="button" role="slider" aria-label="Where the music stops"></button></div>
                 <div class="ph" id="wph"></div>
                 <div class="wmsg" id="wmsg"></div>
               </div>
-              <div class="lab"><span>The box is as long as your clip, end card included</span><button class="btn btn-light btn-sm" type="button" id="wPlay">Listen from the start of the box</button></div>
+              <div class="lab"><span id="wLenNote">The box is as long as your clip, end card included</span></div>
+              <div class="wbtns">
+                <button class="btn btn-light btn-sm" type="button" id="wPlay">Listen from the start of the box</button>
+                <button class="btn btn-light btn-sm" type="button" id="wEnding" title="Line the end of the track up with the end of the clip">Use the track's ending</button>
+                <button class="btn btn-light btn-sm" type="button" id="wFull" hidden>Music to the end of the clip</button>
+              </div>
             </div>
             <div class="field" id="fStart"><label for="mStart">Start the track at <span class="opt" id="mStartTc">0:00</span></label>
               <input type="range" id="mStart" min="0" max="120" step="0.1" value="0"></div>
@@ -953,7 +964,7 @@ function musicOpts() {
   const t = MUSIC.find(x => x.id === id);
   $("musicOpts").hidden = !t;
   if (t) {
-    $("mStart").max = Math.max(0, Math.floor((t.duration - clipTotal()) * 10) / 10);
+    $("mStart").max = Math.max(0, Math.floor((t.duration - musicLen()) * 10) / 10);
     if (+$("mStart").value > +$("mStart").max) $("mStart").value = $("mStart").max;
   }
   $("mStartTc").textContent = tcx(+$("mStart").value); $("mLevelN").textContent = `${$("mLevel").value} dB`;
@@ -965,6 +976,10 @@ $("mStart").oninput = () => { musicOpts(); if (!player.paused) player.currentTim
 /** How long the music runs under the clip: the kept parts plus the end card, as the renderer mixes it. */
 const clipTotal = () => { const cuts = state.film ? cutsNow() : []; return (cuts.length ? lenOf(cuts) : 0) + END_CARD; };
 const peaksCache = new Map();   // track id -> Float32Array of peaks (0..1), or a Promise while decoding
+/** The music can stop before the clip ends (the box's right-hand handle). null = it runs to the end. */
+let mLen = null;
+const MIN_MUSIC = 2;
+const musicLen = () => { const total = clipTotal(); return mLen == null ? total : Math.max(Math.min(MIN_MUSIC, total), Math.min(mLen, total)); };
 
 /** Decode the listening copy in the browser and boil it down to one peak per bucket. */
 function peaksFor(t) {
@@ -1003,11 +1018,19 @@ function drawWave() {
   const box = $("wbox"), can = $("wcan"), win = $("win");
   const W = box.clientWidth, H = box.clientHeight; if (!W) return;
   const total = clipTotal(), start = +$("mStart").value;
-  const len = Math.min(total, t.duration);
+  const len = Math.min(musicLen(), t.duration), early = mLen != null && len < total - 0.05;
   win.style.left = `${start / t.duration * 100}%`;
   win.style.width = `${len / t.duration * 100}%`;
+  const gw = early ? Math.min(total - len, t.duration - start - len) : 0;
+  $("wghost").style.display = gw > 0 ? "block" : "none";
+  $("wghost").style.left = `${(start + len) / t.duration * 100}%`; $("wghost").style.width = `${Math.max(0, gw) / t.duration * 100}%`;
   win.setAttribute("aria-valuemax", $("mStart").max); win.setAttribute("aria-valuenow", start); win.setAttribute("aria-valuetext", tcx(start));
-  $("wStartTc").textContent = tcx(start); $("wEndTc").textContent = tcx(Math.min(t.duration, start + total));
+  $("wh").setAttribute("aria-valuetext", `music stops ${len.toFixed(1)} s into the clip`);
+  $("wStartTc").textContent = tcx(start); $("wEndTc").textContent = tcx(Math.min(t.duration, start + len));
+  $("wLenNote").textContent = early
+    ? `The music plays for the first ${len.toFixed(1)} s and fades out, finishing ${(total - len).toFixed(1)} s before the clip ends. The dashed part is the rest of the clip, where the footage sound comes back up (unless it is muted).`
+    : "The box is as long as your clip, end card included.";
+  $("wFull").hidden = !early;
   const pk = peaksCache.get(t.id);
   const dpr = window.devicePixelRatio || 1;
   if (can.width !== W * dpr || can.height !== H * dpr) { can.width = W * dpr; can.height = H * dpr; }
@@ -1041,22 +1064,45 @@ function drawWave() {
     drawWave();
     if (!player.paused && player.dataset.id === currentTrack()?.id) player.currentTime = +$("mStart").value;
   };
+  const setLen = v => {
+    const total = clipTotal(), t = currentTrack();
+    v = Math.max(Math.min(MIN_MUSIC, total), Math.min(total, t ? t.duration - +$("mStart").value : total, v));
+    mLen = v >= total - 0.05 ? null : Math.round(v * 10) / 10;
+    musicOpts();
+  };
   box.addEventListener("pointerdown", e => {
     if (!currentTrack()) return;
     const t = tAt(e.clientX), s = +$("mStart").value;
-    drag = { off: e.target === win ? t - s : 0 };
-    if (e.target !== win) set(t);
-    box.setPointerCapture(e.pointerId); e.preventDefault();
+    drag = e.target === $("wh") ? { end: true } : { off: e.target === win ? t - s : 0 };
+    if (!drag.end && e.target !== win) set(t);
+    box.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
   });
-  box.addEventListener("pointermove", e => { if (drag) set(tAt(e.clientX) - drag.off); });
+  box.addEventListener("pointermove", e => {
+    if (!drag) return;
+    if (drag.end) setLen(tAt(e.clientX) - +$("mStart").value);
+    else set(tAt(e.clientX) - drag.off);
+  });
   const end = () => { drag = null; };
   box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
   win.addEventListener("keydown", e => {
     const step = e.shiftKey ? 5 : 0.5;
     const d = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step }[e.key];
-    if (d == null) return;
+    if (d == null || e.target !== win) return;
     e.preventDefault(); set(+$("mStart").value + d);
   });
+  $("wh").addEventListener("keydown", e => {
+    const step = e.shiftKey ? 1 : 0.1;
+    const d = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step }[e.key];
+    if (d == null) return;
+    e.preventDefault(); e.stopPropagation(); setLen(musicLen() + d); $("wh").focus();
+  });
+  /* One click: the end of the track lands on the end of the clip (the final chord on the end card). */
+  $("wEnding").onclick = () => {
+    const t = currentTrack(); if (!t) return;
+    mLen = null; musicOpts();
+    set(t.duration - clipTotal());
+  };
+  $("wFull").onclick = () => { mLen = null; musicOpts(); };
   window.addEventListener("resize", drawWave);
 })();
 
@@ -1066,7 +1112,7 @@ $("wPlay").onclick = () => {
   const btn = document.querySelector(`.trk input[value="${t.id}"]`)?.closest(".trk")?.querySelector(".play");
   if (player.dataset.id === t.id && !player.paused) { player.pause(); return; }
   listen(t.id, btn || document.createElement("button"));
-  player.dataset.until = String(+$("mStart").value + clipTotal());
+  player.dataset.until = String(+$("mStart").value + musicLen());
 };
 (function playhead() {
   const tick = () => {
@@ -1085,10 +1131,13 @@ function musicChoice() {
   const id = document.querySelector("input[name=trk]:checked")?.value || "";
   const t = MUSIC.find(x => x.id === id);
   if (!t) return null;
-  return { track: t.id, title: t.title, artist: t.artist, start: +$("mStart").value, level: +$("mLevel").value, source: $("mSource").value };
+  const m = { track: t.id, title: t.title, artist: t.artist, start: +$("mStart").value, level: +$("mLevel").value, source: $("mSource").value };
+  if (mLen != null && musicLen() < clipTotal() - 0.05) m.length = +musicLen().toFixed(1);   // music stops early
+  return m;
 }
 function setMusic(m) {
   $("mStart").value = m?.start || 0; $("mLevel").value = m?.level ?? -6; $("mSource").value = m?.source || "duck";
+  mLen = m?.length ?? null;
   drawMusic(m?.track || "");
 }
 loadMusic();
