@@ -9,6 +9,9 @@
 *.mp3
 *.m4a
 *.braw
+# Except the clip studio's 128 kbps music listening copies (pipeline/32-build-music.py):
+# small, and the studio page needs them to play tracks and draw their waveforms.
+!site/music/*.m4a
 
 # Intermediate audio from the transcription step
 data/transcripts/.audio/

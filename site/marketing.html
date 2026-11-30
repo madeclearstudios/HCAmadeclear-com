@@ -98,6 +98,22 @@
   .trims { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--ink-3); font-family: var(--head); }
   .trims .btn { padding: 6px 10px; font-size: 12.5px; }
   .trims .sep { width: 10px; }
+  /* Trim slider: the whole stretch as a bar, the kept part between two handles */
+  .tslide { display: flex; flex-direction: column; gap: 6px; }
+  .tslide .tbar { position: relative; height: 44px; margin: 0 9px; touch-action: none; user-select: none; cursor: pointer; }
+  .tslide .track { position: absolute; inset: 12px 0; background: var(--sunk); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-2); overflow: hidden; }
+  .tslide .ticks { position: absolute; inset: 12px 0; pointer-events: none; }
+  .tslide .tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #17253F; opacity: .55; }
+  .tslide .keep { position: absolute; top: 12px; bottom: 12px; background: #83C8C4; border-radius: 4px; box-shadow: inset 0 0 0 2px #17253F; cursor: grab; }
+  .tslide .keep:active { cursor: grabbing; }
+  .tslide .h { position: absolute; top: 4px; bottom: 4px; width: 18px; margin-left: -9px; border-radius: 6px; background: #17253F; border: 0; padding: 0; cursor: ew-resize; display: grid; place-items: center; }
+  .tslide .h::after { content: ""; width: 2px; height: 16px; background: #fff; border-radius: 2px; box-shadow: 4px 0 0 #fff; transform: translateX(-2px); }
+  .tslide .h:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+  .tslide .h:hover { background: #05477F; }
+  .tslide .lab { display: flex; justify-content: space-between; font-family: var(--head); font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .tslide .lab b { color: var(--ink); font-weight: 600; }
+  .tslide .reset { border: 0; background: none; padding: 0; font: inherit; color: #05477F; text-decoration: underline; cursor: pointer; }
+  .tslide .reset[hidden] { display: none; }
 
   .formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0; }
   .formats legend { font-family: var(--head); font-weight: 600; margin-bottom: 6px; font-size: 13.5px; }
@@ -194,6 +210,19 @@
   .trk.sel { background: #BDDDEE; }
   .music-opts { display: grid; gap: 10px; }
   .music-opts input[type=range] { width: 100%; accent-color: #05477F; }
+  /* Music waveform: the whole track, with the clip-length window dragged to where the music should start */
+  .wave { display: flex; flex-direction: column; gap: 6px; }
+  .wave .wbox { position: relative; height: 72px; background: #17253F; border-radius: 8px; overflow: hidden; touch-action: none; user-select: none; cursor: pointer; }
+  .wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .wave .win { position: absolute; top: 0; bottom: 0; background: rgba(131, 200, 196, .28); box-shadow: inset 0 0 0 2px #83C8C4; border-radius: 4px; cursor: grab; }
+  .wave .win:active { cursor: grabbing; }
+  .wave .win::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #83C8C4; }
+  .wave .win:focus-visible { outline: 3px solid var(--yellow); outline-offset: 1px; }
+  .wave .ph { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; display: none; }
+  .wave .wmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 12px; color: #BDDDEE; font-family: var(--head); font-size: 13px; }
+  .wave .wmsg:empty { display: none; }
+  .wave .lab { display: flex; justify-content: space-between; gap: 8px; font-family: var(--head); font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+  .wave .lab b { color: var(--ink); font-weight: 600; }
   /* Selects shots */
   .hit-thumb { float: left; width: 112px; aspect-ratio: 16 / 9; object-fit: cover; margin: 2px 12px 4px 0; border-radius: 0 0 8px 0; }
   .shot { display: grid; grid-template-columns: 128px 1fr; gap: 12px; align-items: start; }
@@ -287,8 +316,18 @@
           <p class="hint" style="margin:0">Only tracks Made Clear has already used on HCA films. Every use is logged.</p>
           <div class="music" id="music"></div>
           <div class="music-opts" id="musicOpts" hidden>
-            <div class="field"><label for="mStart">Start the track at <span class="opt" id="mStartTc">0:00</span></label>
-              <input type="range" id="mStart" min="0" max="120" step="1" value="0"></div>
+            <div class="wave" id="wave">
+              <div class="lab"><span>Drag the box to where the music should start</span><span>Music <b id="wStartTc">0:00</b>–<b id="wEndTc">0:00</b></span></div>
+              <div class="wbox" id="wbox">
+                <canvas id="wcan"></canvas>
+                <div class="win" id="win" tabindex="0" role="slider" aria-label="Where the music starts" aria-valuemin="0"></div>
+                <div class="ph" id="wph"></div>
+                <div class="wmsg" id="wmsg"></div>
+              </div>
+              <div class="lab"><span>The box is as long as your clip, end card included</span><button class="btn btn-light btn-sm" type="button" id="wPlay">Listen from the start of the box</button></div>
+            </div>
+            <div class="field" id="fStart"><label for="mStart">Start the track at <span class="opt" id="mStartTc">0:00</span></label>
+              <input type="range" id="mStart" min="0" max="120" step="0.1" value="0"></div>
             <div class="field"><label for="mLevel">Music level <span class="opt" id="mLevelN">-6 dB</span></label>
               <input type="range" id="mLevel" min="-24" max="0" step="1" value="-6"></div>
             <div class="field"><label for="mSource">Sound from the footage</label>
@@ -339,9 +378,11 @@
 const { sb, $, el, esc, tc, when, cleanTitle, displayTitle, lozenge } = Clips;
 const MAX_LEN = 90;                 // longer than this can't be queued
 const PAD = 0.45;                   // the renderer adds 0.15 s before and 0.30 s after each kept stretch
+const MIN_STRETCH = 1.0;            // a trimmed stretch of shots never goes below a second
+const END_CARD = 2.5;               // seconds, as pipeline/clip_render.py
 const END_HEAD = "hcahealthcare.co.uk";
 const endSubFor = f => (f.facility && f.facility !== "Several HCA sites" ? f.facility : "HCA Healthcare UK").slice(0, 70);   // HCA CTA rule: never "www."
-const state = { film: null, sent: [], from: 0, to: 0, kept: new Set(), trims: {}, lastClick: null,
+const state = { film: null, sent: [], from: 0, to: 0, kept: new Set(), trims: {}, secs: {}, lastClick: null,
                 editing: null, me: null, straps: [], strapsTouched: false, speakers: new Map() };
 const shortTitle = f => displayTitle(f.title);
 const clipdata = new Map();
@@ -500,9 +541,18 @@ function cutsNow() {
     const words = state.sent.slice(r.first, r.last + 1).flatMap(s => s.w);
     const trimIn = Math.min(t.trimIn, words.length - 1), trimOut = Math.min(t.trimOut, words.length - 1 - trimIn);
     const kw = words.slice(trimIn, words.length - trimOut);
-    return { ...r, key, trimIn, trimOut, in: kw[0][1], out: kw[kw.length - 1][2], words: kw, all: words };
+    const visual = words.every(w => w.length > 3 && w[3]);
+    if (!visual) return { ...r, key, trimIn, trimOut, in: kw[0][1], out: kw[kw.length - 1][2], words: kw, all: words, visual };
+    // Shots trim by the second: the slider shaves time off either end of the stretch.
+    const lo = words[0][1], hi = words[words.length - 1][2], sec = state.secs[key] || { a: 0, b: 0 };
+    const a = Math.max(0, Math.min(sec.a, hi - lo - MIN_STRETCH)), b = Math.max(0, Math.min(sec.b, hi - lo - MIN_STRETCH - a));
+    const cin = lo + a, cout = hi - b;
+    const inside = words.filter(w => Math.min(w[2], cout) - Math.max(w[1], cin) > 0.05);
+    return { ...r, key, trimIn: 0, trimOut: 0, in: cin, out: cout, lo, hi, words: inside, all: words, visual };
   });
 }
+const padOf = c => c.visual ? 0 : PAD;           // the renderer cuts shots on their own edges, no padding
+const lenOf = cuts => cuts.reduce((a, c) => a + c.out - c.in + padOf(c), 0);
 
 function trim(key, which, d) {
   const c = cutsNow().find(x => x.key === key); if (!c) return;
@@ -512,6 +562,113 @@ function trim(key, which, d) {
   refresh();
 }
 
+/* ---------------- trim slider (shots, by the second) ---------------- */
+const tcx = x => `${Math.floor(x / 60)}:${(x % 60).toFixed(1).padStart(4, "0")}`;
+
+/** Clamp a stretch's trims the same way cutsNow() does. */
+function setSecs(c, a, b) {
+  const span = c.hi - c.lo;
+  a = Math.max(0, Math.min(a, span - MIN_STRETCH));
+  b = Math.max(0, Math.min(b, span - MIN_STRETCH - a));
+  state.secs[c.key] = { a: Math.round(a * 10) / 10, b: Math.round(b * 10) / 10 };
+  return state.secs[c.key];
+}
+
+function trimSlider(c, first = true) {
+  const span = c.hi - c.lo, pct = t => (t - c.lo) / span * 100;
+  const w = el("div", "tslide");
+  w.dataset.key = c.key;
+  const ticks = c.all.slice(1).map(x => `<span class="tick" style="left:${pct(x[1])}%"></span>`).join("");
+  w.innerHTML = `<div class="tbar">
+      <div class="track"></div>
+      <div class="keep"></div>
+      <div class="ticks" title="Where one shot cuts to the next">${ticks}</div>
+      <button class="h" type="button" data-h="a" role="slider" aria-label="Stretch ${esc(c.key)} start"></button>
+      <button class="h" type="button" data-h="b" role="slider" aria-label="Stretch ${esc(c.key)} end"></button>
+    </div>
+    <div class="lab"><span>In <b data-l="in"></b></span><span data-l="kept"></span><span>Out <b data-l="out"></b></span></div>
+    <div class="lab"><span>${first ? "Drag the handles to trim, or drag the middle to slide it. Arrow keys nudge 0.1 s." : ""}</span><button class="reset" type="button">Reset</button></div>`;
+  const bar = w.querySelector(".tbar"), keep = w.querySelector(".keep");
+  const hA = w.querySelector('[data-h="a"]'), hB = w.querySelector('[data-h="b"]');
+
+  const paint = () => {
+    const s = state.secs[c.key] || { a: 0, b: 0 }, cin = c.lo + s.a, cout = c.hi - s.b;
+    hA.style.left = `${pct(cin)}%`; hB.style.left = `${pct(cout)}%`;
+    keep.style.left = `${pct(cin)}%`; keep.style.width = `${pct(cout) - pct(cin)}%`;
+    hA.setAttribute("aria-valuetext", tcx(cin)); hB.setAttribute("aria-valuetext", tcx(cout));
+    w.querySelector('[data-l="in"]').textContent = tcx(cin);
+    w.querySelector('[data-l="out"]').textContent = tcx(cout);
+    w.querySelector('[data-l="kept"]').textContent = `${(cout - cin).toFixed(1)} s of ${span.toFixed(1)} s`;
+    w.querySelector(".reset").hidden = !(s.a || s.b);
+    const head = w.parentElement && w.parentElement.querySelector("[data-cuttc]");
+    if (head) head.textContent = `${tc(cin)}–${tc(cout)} · ${(cout - cin).toFixed(1)} s`;
+    liveMeter();
+  };
+  const tAt = x => { const r = bar.getBoundingClientRect(); return c.lo + Math.max(0, Math.min(1, (x - r.left) / r.width)) * span; };
+
+  let drag = null;
+  bar.addEventListener("pointerdown", e => {
+    const s = state.secs[c.key] || { a: 0, b: 0 }, t = tAt(e.clientX);
+    const cin = c.lo + s.a, cout = c.hi - s.b;
+    let mode = e.target.dataset.h || (e.target === keep ? "move" : (Math.abs(t - cin) < Math.abs(t - cout) ? "a" : "b"));
+    drag = { mode, t0: t, a0: s.a, b0: s.b };
+    bar.setPointerCapture(e.pointerId);
+    if (!e.target.dataset.h && mode !== "move") move(e);   // a click on the bar moves the nearer handle there
+    e.preventDefault();
+  });
+  const move = e => {
+    if (!drag) return;
+    const t = tAt(e.clientX);
+    let s;
+    if (drag.mode === "a") s = setSecs(c, t - c.lo, drag.b0);
+    else if (drag.mode === "b") s = setSecs(c, drag.a0, c.hi - t);
+    else {   // slide the kept part, keeping its length
+      const keepLen = span - drag.a0 - drag.b0;
+      const a = Math.max(0, Math.min(span - keepLen, drag.a0 + (t - drag.t0)));
+      s = setSecs(c, a, span - keepLen - a);
+    }
+    paint();
+    seekPreview(drag.mode === "b" ? c.hi - s.b : c.lo + s.a);
+  };
+  bar.addEventListener("pointermove", move);
+  const end = () => { if (!drag) return; drag = null; refreshKeepFocus(); };
+  bar.addEventListener("pointerup", end);
+  bar.addEventListener("pointercancel", end);
+
+  [hA, hB].forEach(h => h.addEventListener("keydown", e => {
+    const step = e.shiftKey ? 1 : 0.1, s = state.secs[c.key] || { a: 0, b: 0 }, isA = h.dataset.h === "a";
+    const d = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step }[e.key];
+    let n;
+    if (d != null) n = isA ? setSecs(c, s.a + d, s.b) : setSecs(c, s.a, s.b - d);
+    else if (e.key === "Home") n = isA ? setSecs(c, 0, s.b) : setSecs(c, s.a, span);
+    else if (e.key === "End") n = isA ? setSecs(c, span, s.b) : setSecs(c, s.a, 0);
+    else return;
+    e.preventDefault(); paint();
+    seekPreview(isA ? c.lo + n.a : c.hi - n.b);
+    clearTimeout(trimSlider.kt); trimSlider.kt = setTimeout(refreshKeepFocus, 500);
+  }));
+  w.querySelector(".reset").onclick = () => { delete state.secs[c.key]; refresh(); };
+  requestAnimationFrame(paint);
+  return w;
+}
+
+/** Re-draw after a trim without losing keyboard focus on the handle. */
+function refreshKeepFocus() {
+  const a = document.activeElement, slide = a && a.closest && a.closest(".tslide");
+  const key = slide && slide.dataset.key, h = a && a.dataset && a.dataset.h;
+  refresh();
+  if (key && h) { const n = document.querySelector(`.tslide[data-key="${key}"] [data-h="${h}"]`); if (n) n.focus(); }
+}
+
+/** The length meter, updated while a handle is being dragged. */
+function liveMeter() {
+  const cuts = cutsNow(); if (!cuts.length) return;
+  const len = lenOf(cuts);
+  $("len").textContent = `${Math.round(len)} s`;
+  $("lenBar").style.width = `${Math.min(100, len / 60 * 100)}%`;
+  drawWave();
+}
+
 function refresh() { drawTranscript(); summarise(); if (!state.strapsTouched) autoStraps(); drawStraps(); }
 
 function summarise() {
@@ -519,22 +676,23 @@ function summarise() {
   const has = cuts.length > 0;
   $("meter").hidden = !has; $("playSel").disabled = !has; $("clearSel").disabled = !has;
   const box = $("cuts"); box.innerHTML = "";
-  if (!has) { $("selSum").textContent = "Nothing ticked yet. Open a film and tick the shots to keep."; $("warn").textContent = ""; $("render").disabled = true; return; }
-  const len = cuts.reduce((a, c) => a + c.out - c.in + PAD, 0);
+  if (!has) { $("selSum").textContent = "Nothing ticked yet. Open a film and tick the shots to keep."; $("warn").textContent = ""; $("render").disabled = true; musicOpts(); return; }
+  const len = lenOf(cuts);
   $("selSum").innerHTML = `<b>${esc(shortTitle(state.film))} · ${cuts.length} ${cuts.length === 1 ? "stretch" : "stretches"} kept${cuts.length > 1 ? `, joined at ${cuts.length - 1} ${cuts.length === 2 ? "cut" : "cuts"}` : ""}</b>`;
   $("len").textContent = `${Math.round(len)} s`;
   $("lenBar").style.width = `${Math.min(100, len / 60 * 100)}%`;
   $("target").style.left = `${6 / 60 * 100}%`; $("target").style.width = `${9 / 60 * 100}%`;
   cuts.forEach((c, n) => {
     const d = el("div", "cut");
-    d.innerHTML = `<div class="cut-head"><b>Stretch ${n + 1}</b><span class="tc">${tc(c.in)}–${tc(c.out)} · ${(c.out - c.in + PAD).toFixed(1)} s</span></div>
-      ${c.all.every(w => w.length > 3) ? `<div class="cut-words">${c.all.length} shot${c.all.length === 1 ? "" : "s"}: ${esc(state.sent[c.first].text.split(/\s+/).slice(0, 12).join(" "))}…</div>` : `<div class="cut-words">${c.all.map((w, k) => k < c.trimIn || k >= c.all.length - c.trimOut ? `<s>${esc(w[0])}</s>` : esc(w[0])).join(" ")}</div>
+    d.innerHTML = `<div class="cut-head"><b>Stretch ${n + 1}</b><span class="tc" data-cuttc>${tc(c.in)}–${tc(c.out)} · ${(c.out - c.in + padOf(c)).toFixed(1)} s</span></div>
+      ${c.visual ? `<div class="cut-words">${c.all.length} shot${c.all.length === 1 ? "" : "s"}: ${esc(state.sent[c.first].text.split(/\s+/).slice(0, 12).join(" "))}…</div>` : `<div class="cut-words">${c.all.map((w, k) => k < c.trimIn || k >= c.all.length - c.trimOut ? `<s>${esc(w[0])}</s>` : esc(w[0])).join(" ")}</div>
       <div class="trims"><span>Start</span>
         <button class="btn btn-light" type="button" data-t="trimIn" data-d="-1" ${c.trimIn ? "" : "disabled"}>One word earlier</button>
         <button class="btn btn-light" type="button" data-t="trimIn" data-d="1">One word later</button><span class="sep"></span><span>End</span>
         <button class="btn btn-light" type="button" data-t="trimOut" data-d="1">One word earlier</button>
         <button class="btn btn-light" type="button" data-t="trimOut" data-d="-1" ${c.trimOut ? "" : "disabled"}>One word later</button></div>`}`;
     d.querySelectorAll("[data-t]").forEach(b => b.onclick = () => trim(c.key, b.dataset.t, +b.dataset.d));
+    if (c.visual) d.appendChild(trimSlider(c, n === 0));
     box.appendChild(d);
   });
   drawPdAuto(cuts);
@@ -545,6 +703,7 @@ function summarise() {
   else if (!why && len > 60) warn = "Over a minute. That's long for social; consider dropping a sentence.";
   $("warn").textContent = warn;
   $("render").disabled = !!why || len > MAX_LEN || !text;
+  musicOpts();   // the music window is as long as the clip
 }
 
 /* ---------------- patient data check ---------------- */
@@ -574,7 +733,7 @@ function pdReset(prev) {
 }
 document.querySelectorAll("input[name=pd]").forEach(r => r.onchange = pdShow);
 
-function clearSelection() { state.kept.clear(); state.trims = {}; state.lastClick = null; if (state.film) refresh(); else summarise(); }
+function clearSelection() { state.kept.clear(); state.trims = {}; state.secs = {}; state.lastClick = null; if (state.film) refresh(); else summarise(); }
 
 /* ---------------- name straps ---------------- */
 /** One strap per speaker, from the chapter each kept sentence sits in, shown from their first kept sentence. */
@@ -640,34 +799,62 @@ $("endHead").oninput = () => { $("endHead").dataset.touched = "1"; endCount(); }
 $("endSub").oninput = () => { $("endSub").dataset.touched = "1"; endCount(); };
 
 /* ---------------- preview: the kept parts back to back ---------------- */
-let stream = null, plan = null;
+let stream = null, plan = null, opening = null;
+const leadIn = c => c.visual ? 0 : 0.15, tailOut = c => c.visual ? 0 : 0.3;
+
+/** Load the film into the preview frame once; later calls reuse it. */
+function openStream(at, autoplay) {
+  const fr = $("frame");
+  if (stream && fr.dataset.film === state.film.id) return Promise.resolve(stream);
+  if (opening && opening.film === state.film.id) return opening.p;
+  fr.textContent = "Opening the film…";
+  const film = state.film.id;
+  const p = (async () => {
+    try {
+      const url = await Clips.streamUrl(state.film, at);
+      fr.innerHTML = "";
+      const ifr = el("iframe");
+      ifr.src = url + (autoplay ? "&autoplay=true" : "");
+      ifr.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; ifr.title = "Preview";
+      fr.appendChild(ifr); fr.dataset.film = film;
+      stream = window.Stream ? window.Stream(ifr) : null;
+      if (stream) stream.addEventListener("timeupdate", () => {
+        if (!plan) return;
+        const c = plan.cuts[plan.k];
+        if (stream.currentTime >= c.out + tailOut(c)) {
+          plan.k++;
+          if (plan.k < plan.cuts.length) stream.currentTime = plan.cuts[plan.k].in - leadIn(plan.cuts[plan.k]);
+          else { stream.pause(); plan = null; }
+        }
+      });
+      return stream;
+    } catch (e) {
+      fr.textContent = `The preview couldn't open: ${e.message}. You can still render the clip.`;
+      return null;
+    } finally { opening = null; }
+  })();
+  opening = { film, p };
+  return p;
+}
+
 async function preview() {
   const cuts = cutsNow(); if (!cuts.length) return;
-  const fr = $("frame");
   plan = { cuts, k: 0 };
-  const go = () => { try { stream.currentTime = cuts[0].in - 0.15; stream.play(); } catch (e) {} };
-  if (stream && fr.dataset.film === state.film.id) return go();
-  fr.textContent = "Opening the film…";
-  try {
-    const url = await Clips.streamUrl(state.film, cuts[0].in);
-    fr.innerHTML = "";
-    const ifr = el("iframe");
-    ifr.src = url + "&autoplay=true";
-    ifr.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; ifr.title = "Preview";
-    fr.appendChild(ifr); fr.dataset.film = state.film.id;
-    stream = window.Stream ? window.Stream(ifr) : null;
-    if (stream) stream.addEventListener("timeupdate", () => {
-      if (!plan) return;
-      const c = plan.cuts[plan.k];
-      if (stream.currentTime >= c.out + 0.3) {
-        plan.k++;
-        if (plan.k < plan.cuts.length) stream.currentTime = plan.cuts[plan.k].in - 0.15;
-        else { stream.pause(); plan = null; }
-      }
-    });
-  } catch (e) {
-    fr.textContent = `The preview couldn't open: ${e.message}. You can still render the clip.`;
-  }
+  const s = await openStream(cuts[0].in, true);
+  if (s) try { s.currentTime = cuts[0].in - leadIn(cuts[0]); s.play(); } catch (e) {}
+}
+
+/** Show the frame under a trim handle while it's dragged (throttled). */
+let seekT = null, seekTimer = null;
+function seekPreview(t) {
+  seekT = t;
+  if (seekTimer) return;
+  seekTimer = setTimeout(async () => {
+    seekTimer = null;
+    plan = null;
+    const s = await openStream(seekT, false);
+    if (s) try { s.pause(); s.currentTime = seekT; } catch (e) {}
+  }, 120);
 }
 
 /* ---------------- render ---------------- */
@@ -753,8 +940,11 @@ function listen(id, btn) {
   const t = MUSIC.find(x => x.id === id); if (!t) return;
   document.querySelectorAll(".trk .play").forEach(b => { b.classList.remove("on"); b.textContent = "▶"; });
   if (player.dataset.id === id && !player.paused) { player.pause(); return; }
-  player.src = "./" + t.preview; player.dataset.id = id;
-  player.currentTime = +$("mStart").value || 0; player.play();
+  delete player.dataset.until;
+  const from = +$("mStart").value || 0;
+  if (player.dataset.id !== id) { player.src = "./" + t.preview; player.dataset.id = id; }
+  const go = () => { try { player.currentTime = from; } catch (e) {} player.play().catch(() => {}); };
+  if (player.readyState >= 1) go(); else player.addEventListener("loadedmetadata", go, { once: true });
   btn.classList.add("on"); btn.textContent = "❚❚";
 }
 player.onended = () => document.querySelectorAll(".trk .play").forEach(b => { b.classList.remove("on"); b.textContent = "▶"; });
@@ -762,10 +952,134 @@ function musicOpts() {
   const id = document.querySelector("input[name=trk]:checked")?.value || "";
   const t = MUSIC.find(x => x.id === id);
   $("musicOpts").hidden = !t;
-  if (t) { $("mStart").max = Math.max(0, Math.floor(t.duration - 10)); if (+$("mStart").value > +$("mStart").max) $("mStart").value = 0; }
-  $("mStartTc").textContent = mmss(+$("mStart").value); $("mLevelN").textContent = `${$("mLevel").value} dB`;
+  if (t) {
+    $("mStart").max = Math.max(0, Math.floor((t.duration - clipTotal()) * 10) / 10);
+    if (+$("mStart").value > +$("mStart").max) $("mStart").value = $("mStart").max;
+  }
+  $("mStartTc").textContent = tcx(+$("mStart").value); $("mLevelN").textContent = `${$("mLevel").value} dB`;
+  drawWave();
 }
 $("mStart").oninput = () => { musicOpts(); if (!player.paused) player.currentTime = +$("mStart").value; };
+
+/* ---------------- music waveform ---------------- */
+/** How long the music runs under the clip: the kept parts plus the end card, as the renderer mixes it. */
+const clipTotal = () => { const cuts = state.film ? cutsNow() : []; return (cuts.length ? lenOf(cuts) : 0) + END_CARD; };
+const peaksCache = new Map();   // track id -> Float32Array of peaks (0..1), or a Promise while decoding
+
+/** Decode the listening copy in the browser and boil it down to one peak per bucket. */
+function peaksFor(t) {
+  if (peaksCache.has(t.id)) return peaksCache.get(t.id);
+  const p = (async () => {
+    const r = await fetch("./" + t.preview);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = new AC();
+    try {
+      const buf = await ac.decodeAudioData(await r.arrayBuffer());
+      const N = 1200, out = new Float32Array(N), chans = [...Array(buf.numberOfChannels).keys()].map(k => buf.getChannelData(k));
+      const per = Math.max(1, Math.floor(buf.length / N));
+      let top = 0;
+      for (let i = 0; i < N; i++) {
+        let m = 0;
+        for (const d of chans) for (let j = i * per, e = Math.min(d.length, j + per); j < e; j += 4) { const v = Math.abs(d[j]); if (v > m) m = v; }
+        out[i] = m; if (m > top) top = m;
+      }
+      if (top) for (let i = 0; i < N; i++) out[i] /= top;
+      return out;
+    } finally { ac.close && ac.close(); }
+  })();
+  peaksCache.set(t.id, p);
+  p.then(v => peaksCache.set(t.id, v), () => peaksCache.delete(t.id));
+  return p;
+}
+
+function currentTrack() {
+  const id = document.querySelector("input[name=trk]:checked")?.value || "";
+  return MUSIC.find(x => x.id === id) || null;
+}
+
+function drawWave() {
+  const t = currentTrack(); if (!t || $("musicOpts").hidden) return;
+  const box = $("wbox"), can = $("wcan"), win = $("win");
+  const W = box.clientWidth, H = box.clientHeight; if (!W) return;
+  const total = clipTotal(), start = +$("mStart").value;
+  const len = Math.min(total, t.duration);
+  win.style.left = `${start / t.duration * 100}%`;
+  win.style.width = `${len / t.duration * 100}%`;
+  win.setAttribute("aria-valuemax", $("mStart").max); win.setAttribute("aria-valuenow", start); win.setAttribute("aria-valuetext", tcx(start));
+  $("wStartTc").textContent = tcx(start); $("wEndTc").textContent = tcx(Math.min(t.duration, start + total));
+  const pk = peaksCache.get(t.id);
+  const dpr = window.devicePixelRatio || 1;
+  if (can.width !== W * dpr || can.height !== H * dpr) { can.width = W * dpr; can.height = H * dpr; }
+  const g = can.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!(pk instanceof Float32Array)) {
+    $("wmsg").textContent = "Loading the waveform…";
+    peaksFor(t).then(() => { $("wmsg").textContent = ""; drawWave(); },
+      () => { $("wmsg").textContent = "The waveform isn't available: this track's listening copy isn't on the site yet. You can still set the start below."; $("fStart").hidden = false; });
+    return;
+  }
+  $("wmsg").textContent = ""; $("fStart").hidden = true;
+  const x0 = start / t.duration * W, x1 = (start + len) / t.duration * W, mid = H / 2;
+  for (let x = 0; x < W; x++) {
+    const a = Math.floor(x / W * pk.length), b = Math.max(a + 1, Math.floor((x + 1) / W * pk.length));
+    let m = 0; for (let i = a; i < b; i++) if (pk[i] > m) m = pk[i];
+    const h = Math.max(1, m * (H / 2 - 6));
+    g.fillStyle = x >= x0 && x <= x1 ? "#FFFFFF" : "rgba(189, 221, 238, .45)";
+    g.fillRect(x, mid - h, 1, h * 2);
+  }
+}
+
+/* Drag the window to set where the music starts; click elsewhere to put it there. */
+(function waveDrag() {
+  const box = $("wbox"), win = $("win");
+  let drag = null;
+  const tAt = x => { const t = currentTrack(), r = box.getBoundingClientRect(); return t ? Math.max(0, Math.min(1, (x - r.left) / r.width)) * t.duration : 0; };
+  const set = v => {
+    const max = +$("mStart").max;
+    $("mStart").value = Math.max(0, Math.min(max, Math.round(v * 10) / 10));
+    $("mStartTc").textContent = tcx(+$("mStart").value);
+    drawWave();
+    if (!player.paused && player.dataset.id === currentTrack()?.id) player.currentTime = +$("mStart").value;
+  };
+  box.addEventListener("pointerdown", e => {
+    if (!currentTrack()) return;
+    const t = tAt(e.clientX), s = +$("mStart").value;
+    drag = { off: e.target === win ? t - s : 0 };
+    if (e.target !== win) set(t);
+    box.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  box.addEventListener("pointermove", e => { if (drag) set(tAt(e.clientX) - drag.off); });
+  const end = () => { drag = null; };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
+  win.addEventListener("keydown", e => {
+    const step = e.shiftKey ? 5 : 0.5;
+    const d = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step }[e.key];
+    if (d == null) return;
+    e.preventDefault(); set(+$("mStart").value + d);
+  });
+  window.addEventListener("resize", drawWave);
+})();
+
+/* Listen to exactly the stretch of music that will sit under the clip, with a moving playhead. */
+$("wPlay").onclick = () => {
+  const t = currentTrack(); if (!t) return;
+  const btn = document.querySelector(`.trk input[value="${t.id}"]`)?.closest(".trk")?.querySelector(".play");
+  if (player.dataset.id === t.id && !player.paused) { player.pause(); return; }
+  listen(t.id, btn || document.createElement("button"));
+  player.dataset.until = String(+$("mStart").value + clipTotal());
+};
+(function playhead() {
+  const tick = () => {
+    const t = currentTrack(), ph = $("wph");
+    if (t && !player.paused && player.dataset.id === t.id && t.duration) {
+      ph.style.display = "block"; ph.style.left = `${player.currentTime / t.duration * 100}%`;
+      if (player.dataset.until && player.currentTime >= +player.dataset.until) { player.pause(); delete player.dataset.until; }
+      $("wPlay").textContent = "Stop";
+    } else { ph.style.display = "none"; $("wPlay").textContent = "Listen from the start of the box"; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();
 $("mLevel").oninput = musicOpts;
 function musicChoice() {
   const id = document.querySelector("input[name=trk]:checked")?.value || "";

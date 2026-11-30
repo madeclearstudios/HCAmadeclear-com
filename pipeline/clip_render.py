@@ -185,14 +185,23 @@ def load(film_id):
 
 def resolve_cuts(words, requested):
     """Each requested stretch keeps the words whose middle falls inside it; the
-    cut then runs from just before its first word to just after its last."""
+    cut then runs from just before its first word to just after its last.
+    Shots (visual "words") are different: the studio's trim slider can shave
+    seconds off either end of a stretch of shots, so a shot is kept if any of
+    it overlaps the stretch, and the cut runs exactly from the requested in to
+    the requested out (never past the shots' own edges)."""
     cuts = []
     for lo, hi in sorted(requested):
-        ws = [w for w in words if lo - 0.1 <= (w["s"] + w["e"]) / 2 <= hi + 0.1]
+        keep = lambda w: (min(w["e"], hi) - max(w["s"], lo) > 0.05) if w.get("v") else (lo - 0.1 <= (w["s"] + w["e"]) / 2 <= hi + 0.1)
+        ws = [w for w in words if keep(w)]
         if not ws: continue
-        pin, pout = (0.0, 0.0) if ws[0].get("v") else (PAD_IN, PAD_OUT)   # shots cut on their own edges
-        cin = max(ws[0]["s"] - pin, cuts[-1]["out"] if cuts else 0)
-        cuts.append({"in": round(cin, 3), "out": round(ws[-1]["e"] + (0.0 if ws[-1].get("v") else pout), 3), "words": ws})
+        prev = cuts[-1]["out"] if cuts else 0
+        if ws[0].get("v"): cin = max(ws[0]["s"], lo, prev)
+        else: cin = max(ws[0]["s"] - PAD_IN, prev)
+        cout = min(ws[-1]["e"], hi) if ws[-1].get("v") else ws[-1]["e"] + PAD_OUT
+        if cout - cin < 0.2: continue
+        ws = [{**w, "s": max(w["s"], cin), "e": min(w["e"], cout)} if w.get("v") else w for w in ws]
+        cuts.append({"in": round(cin, 3), "out": round(cout, 3), "words": ws})
     if not cuts: sys.exit("✗ no words in the requested stretch")
     off = 0.0
     for c in cuts:
