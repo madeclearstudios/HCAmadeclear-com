@@ -43,6 +43,8 @@
   .req form { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
   .req form .input { flex: 1 1 280px; min-width: 0; }
   .empty { color: var(--ink-2); }
+  .req.pd { box-shadow: inset 4px 0 0 var(--bad), var(--shadow); }
+  .req .pd-tag { font-family: var(--head); font-weight: 700; color: var(--bad); }
   @media (max-width: 640px) { main.fe { padding: 20px 16px 56px; } .req { grid-template-columns: 1fr; } .who-role, .tool-name { display: none; } }
 </style>
 </head>
@@ -61,6 +63,9 @@
     <h1>Fine edits</h1>
     <p>Clips the marketing team has routed to Made Clear. Download the Premiere Pro XML, open it in Premiere with the WONDR drive connected, make the edit, then mark the request done.</p>
   </div>
+  <h2>⚠ Patient data to clean up</h2>
+  <p class="empty" style="margin:0 0 10px">Clips the marketing team flagged as possibly showing patient data. Clean it up in post, upload the fixed shot, then mark it dealt with. The approver sees the flag and your note.</p>
+  <div class="list" id="pdOpen"><p class="empty">Loading…</p></div>
   <h2>Open</h2>
   <div class="list" id="open"><p class="empty">Loading…</p></div>
   <h2>Done</h2>
@@ -81,6 +86,40 @@ async function load() {
   $("done").innerHTML = done.length ? "" : `<p class="empty">None yet.</p>`;
   open.forEach(r => $("open").appendChild(card(r)));
   done.forEach(r => $("done").appendChild(card(r)));
+  loadPd();
+}
+
+/** Versions flagged for patient data and not yet dealt with. */
+async function loadPd() {
+  const { data, error } = await sb.from("clip_versions")
+    .select("id, clip_id, version, format, in_s, out_s, cuts, status, patient_data, patient_data_done_at, created_at, maker:profiles!clip_versions_created_by_fkey(name,email), clips(title, film_id, film_title)")
+    .eq("patient_data->>check", "flagged").is("patient_data_done_at", null)
+    .order("created_at", { ascending: false });
+  if (error) { $("pdOpen").innerHTML = `<p class="empty">The flags didn't load: ${esc(error.message)}</p>`; return; }
+  $("pdOpen").innerHTML = data.length ? "" : `<p class="empty">Nothing flagged.</p>`;
+  data.forEach(v => {
+    const c = v.clips || {}, f = Clips.film(c.film_id), n = (v.cuts || []).length;
+    const auto = v.patient_data.auto || [];
+    const d = el("article", "req pd");
+    d.innerHTML = `<div><h3>${esc(c.title || "Clip")}</h3>
+        <div class="meta">${esc(displayTitle(f ? f.title : c.film_title))}, ${n > 1 ? `${n} stretches from ` : ""}${tc(v.in_s)} to ${tc(v.out_s)} · ${esc(v.format)} · version ${v.version} · from ${esc(who(v.maker))}, ${esc(when(v.created_at))}</div></div>
+      <div><span class="pd-tag">⚠ Patient data</span></div>
+      <div class="ask"><b>Where they saw it</b>${esc(v.patient_data.note)}</div>
+      ${auto.length ? `<div class="ask"><b>The AI tagging also spotted</b>${auto.map(a => `Stretch ${a.stretch}, ${esc(a.tc)}: ${[a.patient ? "patient in shot" : "", a.screenData ? "screen or chart with patient details" : ""].filter(Boolean).join(", ")}`).join("<br>")}</div>` : ""}
+      <div class="acts"><a class="btn btn-light btn-sm" href="/review.html?clip=${esc(v.clip_id)}">See the clip</a></div>`;
+    const form = el("form"); form.noValidate = true;
+    form.innerHTML = `<input class="input" maxlength="1000" placeholder="What you did, e.g. Monitor blurred in shot 2, new master uploaded" aria-label="What Made Clear did">
+      <button class="btn btn-light btn-sm" type="submit">Mark dealt with</button>`;
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const b = form.querySelector("button"); b.disabled = true;
+      const { error } = await sb.from("clip_versions").update({ patient_data_done_at: new Date().toISOString(), patient_data_done_note: form.querySelector("input").value.trim() || null }).eq("id", v.id);
+      if (error) { b.disabled = false; b.textContent = `Didn't save: ${error.message}`; return; }
+      loadPd();
+    };
+    d.appendChild(form);
+    $("pdOpen").appendChild(d);
+  });
 }
 
 function card(r) {

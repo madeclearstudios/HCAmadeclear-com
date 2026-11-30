@@ -200,6 +200,17 @@
   .shot img { width: 128px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 0 0 10px 0; background: var(--sunk); }
   .shot-desc { display: block; }
   .shot-meta { display: block; font-size: 13px; color: var(--ink-3); margin-top: 2px; }
+  /* Patient data check: shown before every render */
+  .pd { background: var(--bad-bg); border-radius: var(--r-sm); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 4px 0 0 var(--bad); }
+  .pd p { margin: 0; font-size: 14.5px; }
+  .pd p b { display: block; font-family: var(--head); color: var(--bad); }
+  .pd-auto { margin: 0; padding: 0 0 0 18px; font-size: 13.5px; }
+  .pd-auto b { font-family: var(--head); }
+  .pd-opt { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; cursor: pointer; }
+  .pd-opt input { margin-top: 3px; accent-color: #05477F; }
+  .pd textarea { min-height: 72px; resize: vertical; font: inherit; }
+  .pd .pd-err { font-family: var(--head); font-size: 12.5px; color: var(--bad); display: none; }
+  .pd.invalid .pd-err { display: block; }
   .shot-flag { display: inline-block; font-size: 12px; margin: 4px 6px 0 0; padding: 1px 8px; border-radius: 999px; background: #F8D1B9; color: #17253F; }
 </style>
 </head>
@@ -291,6 +302,17 @@
           <h3>End card</h3>
           <div class="field"><label for="endHead">Headline <span class="count" id="endHeadN"></span></label><input class="input" id="endHead" maxlength="40"></div>
           <div class="field"><label for="endSub">Second line <span class="count" id="endSubN"></span></label><input class="input" id="endSub" maxlength="70"></div>
+
+          <h3>Patient data check</h3>
+          <div class="pd" id="pd">
+            <p><b>Check every shot carefully for patient data.</b>The Selects footage hasn't all been cleaned up yet. Watch each shot before you render and look for patients' faces, names, wristbands, paperwork, and any screen or chart showing patient details.</p>
+            <ul class="pd-auto" id="pdAuto" hidden></ul>
+            <label class="pd-opt"><input type="radio" name="pd" value="clear"><span>I've checked every shot. There's no patient data.</span></label>
+            <label class="pd-opt"><input type="radio" name="pd" value="flagged"><span>There may be patient data. Flag it for Made Clear Studios to clean up in post-production.</span></label>
+            <div class="field" id="fPdNote" hidden><label for="pdNote">Where is it? <span class="opt">(stretch, time and what you saw)</span></label>
+              <textarea class="input" id="pdNote" maxlength="600"></textarea><span class="err">Say where it is, so Made Clear can find it.</span></div>
+            <span class="pd-err">Choose one of the two before rendering.</span>
+          </div>
 
           <div class="field" id="fNote" hidden><label for="vnote">What changed <span class="opt">(the approver sees this)</span></label>
             <input class="input" id="vnote" maxlength="300"><span class="err">Say what you changed.</span></div>
@@ -515,6 +537,7 @@ function summarise() {
     d.querySelectorAll("[data-t]").forEach(b => b.onclick = () => trim(c.key, b.dataset.t, +b.dataset.d));
     box.appendChild(d);
   });
+  drawPdAuto(cuts);
   const text = cuts.map(c => c.words.map(w => w[0]).join(" ")).join(" ");
   const why = cuts.map(c => Clips.compliance(state.film.id, c.in, c.out, c.words.map(w => w[0]).join(" "))).find(Boolean);
   let warn = why || "";
@@ -523,6 +546,33 @@ function summarise() {
   $("warn").textContent = warn;
   $("render").disabled = !!why || len > MAX_LEN || !text;
 }
+
+/* ---------------- patient data check ---------------- */
+/** The tagger's own flags on the shots kept in this clip. A prompt to look harder, never a clearance. */
+function pdAutoNow(cuts) {
+  const out = [];
+  cuts.forEach((c, n) => {
+    for (let i = c.first; i <= c.last; i++) {
+      const s = state.sent[i];
+      if (s && (s.patient || s.screenData)) out.push({ stretch: n + 1, tc: tc(s.t), text: String(s.text || "").slice(0, 160), patient: !!s.patient, screenData: !!s.screenData });
+    }
+  });
+  return out;
+}
+function drawPdAuto(cuts) {
+  const auto = pdAutoNow(cuts), ul = $("pdAuto");
+  ul.hidden = !auto.length;
+  ul.innerHTML = auto.length ? `<li style="list-style:none;margin-left:-18px"><b>The AI tagging spotted these in your shots. Check them closely:</b></li>`
+    + auto.map(a => `<li><b>Stretch ${a.stretch}, ${esc(a.tc)}</b>: ${[a.patient ? "patient in shot" : "", a.screenData ? "screen or chart with patient details" : ""].filter(Boolean).join(", ")}</li>`).join("") : "";
+}
+function pdChoice() { const r = document.querySelector("input[name=pd]:checked"); return r ? r.value : ""; }
+function pdShow() { $("fPdNote").hidden = pdChoice() !== "flagged"; if (pdChoice()) $("pd").classList.remove("invalid"); }
+function pdReset(prev) {
+  document.querySelectorAll("input[name=pd]").forEach(r => r.checked = false);
+  $("pdNote").value = prev && prev.check === "flagged" ? prev.note || "" : "";
+  $("pd").classList.remove("invalid"); $("fPdNote").classList.remove("invalid"); pdShow();
+}
+document.querySelectorAll("input[name=pd]").forEach(r => r.onchange = pdShow);
 
 function clearSelection() { state.kept.clear(); state.trims = {}; state.lastClick = null; if (state.film) refresh(); else summarise(); }
 
@@ -628,7 +678,13 @@ async function submit(e) {
   $("fTitle").classList.toggle("invalid", !title);
   const note = $("vnote").value.trim();
   $("fNote").classList.toggle("invalid", !!state.editing && !note);
-  if (!title || (state.editing && !note)) return;
+  const pd = pdChoice(), pdNote = $("pdNote").value.trim();
+  $("pd").classList.toggle("invalid", !pd);
+  $("fPdNote").classList.toggle("invalid", pd === "flagged" && !pdNote);
+  if (!title || (state.editing && !note) || !pd || (pd === "flagged" && !pdNote)) {
+    if (!pd || (pd === "flagged" && !pdNote)) $("pd").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   const straps = state.straps.filter(s => s.name.trim()).map(s => ({ name: s.name.trim(), inst: s.inst.trim(), at: +s.at, dur: +s.dur }));
   $("render").disabled = true; $("render").textContent = "Sending to the renderer…";
   try {
@@ -652,6 +708,7 @@ async function submit(e) {
       straps, speaker: straps[0] ? straps[0].name : null, role_line: straps[0] ? straps[0].inst || null : null,
       end_head: $("endHead").value.trim() || END_HEAD, end_sub: $("endSub").value.trim(),
       music: musicChoice(),
+      patient_data: { check: pd, note: pd === "flagged" ? pdNote : null, auto: pdAutoNow(cuts) },
       note: state.editing ? note : null,
     });
     if (error) throw error;
@@ -727,7 +784,7 @@ function resetForm() {
   $("title").value = ""; $("title").dataset.auto = "1"; $("title").disabled = false;
   state.strapsTouched = false; state.straps = [];
   delete $("endHead").dataset.touched; delete $("endSub").dataset.touched; endDefaults(state.film);
-  clearSelection(); drawStraps(); setMusic(null); player.pause();
+  clearSelection(); drawStraps(); setMusic(null); player.pause(); pdReset(null);
 }
 
 /** Start a new version of an existing clip, loaded with the last version's choices. */
@@ -763,6 +820,7 @@ async function newVersion(clip, last) {
   $("endHead").value = last.end_head || END_HEAD; $("endHead").dataset.touched = "1";
   $("endSub").value = last.end_sub != null ? last.end_sub : endSubFor(f); $("endSub").dataset.touched = "1";
   setMusic(last.music);
+  pdReset(last.patient_data);   // check again for every version; an earlier flag's note is carried over
   endCount(); refresh();
   window.scrollTo({ top: 0 });
 }
@@ -920,6 +978,9 @@ function clipCard(clip, v, worker) {
   const reviewUrl = `${location.origin}/review.html?clip=${clip.id}`;
 
   if (v.status in STEPS) body.insertAdjacentHTML("beforeend", steps(v, worker));
+  if (v.patient_data && v.patient_data.check === "flagged") body.appendChild(el("div", "note",
+    v.patient_data_done_at ? `<b>Patient data: Made Clear dealt with it, ${esc(when(v.patient_data_done_at))}</b>${esc(v.patient_data_done_note || "Cleaned up.")}`
+      : `<b>Flagged for patient data. Made Clear Studios can see it and will clean it up.</b>${esc(v.patient_data.note)}`));
   if (v.storage_path) body.appendChild(watchBlock(v));
   if (v.status === "failed") {
     body.appendChild(el("div", "note", `<b>Couldn't make the video</b>${esc(v.error || "Unknown problem.")}`));

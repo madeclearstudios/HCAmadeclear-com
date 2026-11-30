@@ -122,6 +122,15 @@
   .qrow span { color: var(--ink-2); font-size: 14.5px; }
   .qrow .lozenge { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
   .empty { color: var(--ink-2); padding: 16px; margin: 0; }
+  /* Patient data alert: the marketer flagged it, or the AI tagging spotted something in the kept shots */
+  .pd-alert { background: var(--bad-bg); border-radius: var(--r); padding: 14px 16px; margin: 0 0 20px; box-shadow: inset 4px 0 0 var(--bad); display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+  .pd-alert h2 { margin: 0; font-size: 19px; color: var(--bad); }
+  .pd-alert p { margin: 0; }
+  .pd-alert ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .pd-alert.soft { background: var(--surface); box-shadow: inset 4px 0 0 var(--bad), var(--shadow); }
+  .pd-tag { font-family: var(--head); font-weight: 700; color: var(--bad); }
+  .pd-ack { display: flex; gap: 8px; align-items: flex-start; background: var(--bad-bg); border-radius: var(--r-sm); padding: 10px 12px; font-size: 14.5px; cursor: pointer; }
+  .pd-ack input { margin-top: 3px; }
 
   @media (max-width: 900px) { .cols { grid-template-columns: 1fr; gap: 24px; } .player video { max-height: 70vh; } }
   @media (max-width: 640px) { main.rv { padding: 20px 16px 56px; } .facts { grid-template-columns: 1fr; gap: 2px; } .facts dd { margin-bottom: 8px; } .who-role, .tool-name { display: none; } }
@@ -208,7 +217,7 @@ async function showList() {
     const a = el("a", "qrow");
     a.href = `/review.html?clip=${c.id}`;
     const f = Clips.film(c.film_id);
-    a.innerHTML = `<b>${esc(c.title)}</b><span>${esc(f ? shortTitle(f) : displayTitle(c.film_title))}, ${tc(v.in_s)} to ${tc(v.out_s)} · ${esc(v.format)} · version ${v.version} · from ${esc(who(v.maker))}, ${esc(when(v.rendered_at || v.created_at))}${v.music ? ` · ♪ ${esc(v.music.title)}` : ""}</span>${lozenge(v.status)}`;
+    a.innerHTML = `<b>${esc(c.title)}</b><span>${esc(f ? shortTitle(f) : displayTitle(c.film_title))}, ${tc(v.in_s)} to ${tc(v.out_s)} · ${esc(v.format)} · version ${v.version} · from ${esc(who(v.maker))}, ${esc(when(v.rendered_at || v.created_at))}${v.music ? ` · ♪ ${esc(v.music.title)}` : ""}${pdFlagged(v) ? ` · <span class="pd-tag">⚠ Patient data flagged</span>` : ""}</span>${lozenge(v.status)}`;
     return a;
   };
   $("queue").innerHTML = waiting.length ? "" : `<p class="empty">Nothing waiting. Links sent to you open the clip directly.</p>`;
@@ -249,6 +258,11 @@ async function showClip(id) {
   } else {
     $("player").innerHTML = `<div class="msg">${v.status === "failed" ? "This version couldn't be rendered." : "Still rendering. Refresh in a minute."}</div>`;
   }
+
+  // patient data alert, above everything else about the clip
+  document.querySelectorAll(".pd-alert").forEach(x => x.remove());
+  const alert = pdAlert(v);
+  if (alert) $("facts").before(alert);
 
   // where it comes from
   const chap = f && Clips.chapterAt(f, +v.in_s);
@@ -326,6 +340,30 @@ const sourceFilm = t => {
 
 const latest = rs => (rs || []).slice().sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0];
 
+/* ---------------- patient data ---------------- */
+const pdFlagged = v => !!(v.patient_data && v.patient_data.check === "flagged");
+
+/** The alert on the approval page: the marketer's flag (strong), or the tagger's spots and the marketer's
+    "checked, nothing there" (softer), or, for versions made before the check existed, a reminder. */
+function pdAlert(v) {
+  const pd = v.patient_data;
+  const auto = (pd && pd.auto) || [];
+  const autoList = auto.length ? `<ul>${auto.map(a => `<li><b>Stretch ${a.stretch}, ${esc(a.tc)}</b>: ${[a.patient ? "patient in shot" : "", a.screenData ? "screen or chart with patient details" : ""].filter(Boolean).join(", ")}${a.text ? ` (${esc(a.text)})` : ""}</li>`).join("")}</ul>` : "";
+  if (pdFlagged(v)) {
+    const done = v.patient_data_done_at
+      ? `<p><b>Made Clear dealt with it, ${esc(when(v.patient_data_done_at))}:</b> ${esc(v.patient_data_done_note || "Cleaned up.")}</p>` : `<p>Made Clear Studios has been flagged to clean it up in post-production.</p>`;
+    return el("section", "pd-alert", `<h2>⚠ Patient data alert</h2>
+      <p><b>${esc(who(v.maker))} flagged that this clip may show patient data:</b> “${esc(pd.note)}”</p>${done}
+      ${auto.length ? `<p>The AI tagging also spotted:</p>${autoList}` : ""}
+      <p>Watch the whole clip carefully. Don't approve it while any patient data is still visible.</p>`);
+  }
+  if (pd && auto.length) return el("section", "pd-alert soft", `<h2>Check for patient data</h2>
+      <p>The marketer checked the shots and found no patient data, but the AI tagging spotted these. Look closely before approving:</p>${autoList}`);
+  if (!pd) return el("section", "pd-alert soft", `<h2>Check for patient data</h2>
+      <p>This version was made before the patient data check was added. The Selects haven't all been cleaned up, so watch for patients' faces, names, wristbands, paperwork and screens before approving.</p>`);
+  return null;
+}
+
 function decisionForm(clip, v) {
   const form = el("form", "decide");
   form.noValidate = true;
@@ -335,6 +373,7 @@ function decisionForm(clip, v) {
     <div class="field"><label for="jobCode">Approval or job code <span class="opt">(optional)</span></label><input class="input" id="jobCode" maxlength="60"></div>
     <div class="field" id="fNote"><label for="note">What needs to change <span class="opt">(needed to request changes)</span></label>
       <textarea class="input" id="note" maxlength="1000"></textarea><span class="err">Say what needs to change.</span></div>
+    ${pdFlagged(v) ? `<label class="pd-ack"><input type="checkbox" id="pdAck"><span>I've watched the whole clip and there's no patient data visible (or Made Clear has cleaned it up).</span></label>` : ""}
     <div class="err-box" id="dErr" aria-live="polite"></div>
     <div class="btns">
       <button class="btn btn-dark" type="button" id="approve">Approve version ${v.version}</button>
@@ -346,10 +385,15 @@ function decisionForm(clip, v) {
     const note = form.querySelector("#note").value.trim();
     form.querySelector("#fNote").classList.toggle("invalid", decision === "changes_requested" && !note);
     if (decision === "changes_requested" && !note) return;
+    const ack = !!(form.querySelector("#pdAck") && form.querySelector("#pdAck").checked);
+    if (decision === "approved" && pdFlagged(v) && !ack) {
+      form.querySelector("#dErr").textContent = "This clip was flagged for patient data. Tick the box to confirm you've checked it before approving.";
+      return;
+    }
     if (decision === "approved" && !confirm(`Approve version ${v.version} of “${clip.title}”? The marketing team will be able to download and post it.`)) return;
     form.querySelectorAll("button").forEach(b => b.disabled = true);
     const { error } = await sb.from("reviews").insert({
-      version_id: v.id, decision, note: note || null, job_code: form.querySelector("#jobCode").value.trim() || null,
+      version_id: v.id, decision, note: note || null, patient_data_ack: decision === "approved" && ack, job_code: form.querySelector("#jobCode").value.trim() || null,
     });
     if (error) {
       form.querySelector("#dErr").textContent = `That didn't save: ${error.message}`;
